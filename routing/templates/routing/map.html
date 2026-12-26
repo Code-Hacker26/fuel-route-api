@@ -40,6 +40,8 @@
   {% else %}
     <h1>Could not plan this route</h1>
     <p class="error">{{ error }}</p>
+    {% if fixes %}<p>Show the route for:
+      {% for f in fixes %}<a href="{{ f.url }}">{{ f.label }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
   {% endif %}
   <p><a href="{% url 'home' %}">&larr; New route</a></p>
 </div>

@@ -70,7 +70,18 @@ Response (trimmed):
 same plan, served from the cache, so it costs no extra routing call.
 
 Errors: `400` bad input or unknown place, `422` no feasible plan (a stretch longer
-than 500 miles without a station), `502` routing service failed.
+than 500 miles without a station), `502` routing service failed. An unknown place
+comes with suggestions: close spellings in the same state first, then the same name
+in other states, biggest first:
+
+```json
+{"error": "location_not_found", "field": "start",
+ "detail": "'New York, RI': place not found in the US Census gazetteer. Did you mean New York, NY or New York, FL or New York, MO?",
+ "suggestions": ["New York, NY", "New York, FL", "New York, MO"]}
+```
+
+`GET /api/v1/places/?state=TX` lists the place names in a state (used by the form's
+city suggestions).
 
 `GET /api/v1/health/` reports how many stations are loaded.
 

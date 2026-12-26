@@ -7,6 +7,7 @@ request path: the only network call per request is the routing call.
 """
 
 import csv
+import difflib
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -58,6 +59,10 @@ def place_key(name: str) -> str:
 class GeocodingError(ValueError):
     """The input could not be turned into a US coordinate."""
 
+    def __init__(self, message, suggestions=()):
+        super().__init__(message)
+        self.suggestions = list(suggestions)
+
 
 @dataclass(frozen=True)
 class Location:
@@ -71,6 +76,7 @@ class Place(NamedTuple):
     lat: float
     lng: float
     source: str  # "place" (city/town/CDP) or "cousub" (township / county subdivision)
+    land_sqmi: float = 0.0  # land area, used to rank "did you mean" suggestions
 
 
 @lru_cache(maxsize=1)
@@ -79,7 +85,8 @@ def _index():
     with open(PLACES_FILE, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             index[(row["state"], row["key"])] = Place(
-                row["name"], float(row["lat"]), float(row["lng"]), row["source"]
+                row["name"], float(row["lat"]), float(row["lng"]), row["source"],
+                float(row.get("land_sqmi") or 0),
             )
     return index
 
@@ -87,6 +94,42 @@ def _index():
 def lookup(city: str, state: str):
     """Return the Place for a city/state pair, or None."""
     return _index().get((state.strip().upper(), place_key(city)))
+
+
+@lru_cache(maxsize=1)
+def _states_by_key():
+    """place key -> [(state, Place)]: cities and towns before townships, bigger first."""
+    out = {}
+    for (state, key), place in _index().items():
+        out.setdefault(key, []).append((state, place))
+    for entries in out.values():
+        entries.sort(key=lambda e: (e[1].source != "place", -e[1].land_sqmi))
+    return out
+
+
+@lru_cache(maxsize=None)
+def _keys_in_state(state: str):
+    """place key -> name for one state."""
+    return {key: place.name for (st, key), place in _index().items() if st == state}
+
+
+def cities_in_state(state: str) -> list:
+    """Sorted place names in a state (for the form's city suggestions)."""
+    return sorted(set(_keys_in_state(state.strip().upper()).values()))
+
+
+def suggest(city: str, state: str, limit: int = 3) -> list:
+    """Likely meant places for a "City, ST" that was not found.
+
+    First close spellings in the same state ("Los Angles, CA" -> "Los Angeles, CA"),
+    then the same name in other states ("New York, RI" -> "New York, NY").
+    """
+    key, state = place_key(city), state.strip().upper()
+    in_state = _keys_in_state(state)
+    close = difflib.get_close_matches(key, list(in_state), n=limit, cutoff=0.85)
+    found = [f"{in_state[k]}, {state}" for k in close]
+    found += [f"{place.name}, {st}" for st, place in _states_by_key().get(key, []) if st != state]
+    return found[:limit]
 
 
 _LATLNG = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$")
@@ -122,7 +165,9 @@ def geocode(value) -> Location:
         raise GeocodingError(f"'{text}': '{text.rsplit(',', 1)[1].strip()}' is not a US state.")
     place = lookup(city, state)
     if not place:
-        raise GeocodingError(f"'{text}': place not found in the US Census gazetteer.")
+        options = suggest(city, state)
+        hint = f" Did you mean {' or '.join(options)}?" if options else ""
+        raise GeocodingError(f"'{text}': place not found in the US Census gazetteer.{hint}", options)
     return Location(f"{place.name}, {state}", place.lat, place.lng)
 
 

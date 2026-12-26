@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .serializers import RouteRequestSerializer
-from .services.geocoder import STATE_NAMES, GeocodingError
+from .services.geocoder import STATE_CODES, STATE_NAMES, GeocodingError, cities_in_state
 from .services.optimizer import NoFeasiblePlan
 from .services.planner import plan_route
 from .services.providers import RoutingError
@@ -34,7 +34,8 @@ def _run(data):
         )
         return result, 200
     except GeocodingError as exc:
-        return {"error": "location_not_found", "field": getattr(exc, "field", None), "detail": str(exc)}, 400
+        return {"error": "location_not_found", "field": getattr(exc, "field", None), "detail": str(exc),
+                "suggestions": exc.suggestions}, 400
     except NoFeasiblePlan as exc:
         return {"error": "no_feasible_plan", "detail": str(exc),
                 "gap": {"from_mile": round(exc.from_mile, 1), "to_mile": round(exc.to_mile, 1)}}, 422
@@ -62,12 +63,33 @@ class RouteMapView(APIView):
     """HTML map (Leaflet) of the same plan. Uses the cached result when available."""
 
     def get(self, request):
-        body, code = _run(_query(request))
+        query = _query(request)
+        body, code = _run(query)
+        # "Did you mean" links: the same map with the misspelled field replaced.
+        fixes = [
+            {"label": label, "url": f"{reverse('route-map')}?{urlencode({**query, body['field']: label})}"}
+            for label in body.get("suggestions") or [] if body.get("field")
+        ]
         return render(
             request, "routing/map.html",
-            {"plan": body, "ok": code == 200, "error": body.get("detail") or body.get("details")},
+            {"plan": body, "ok": code == 200, "error": body.get("detail") or body.get("details"),
+             "fixes": fixes},
             status=code,
         )
+
+
+class PlacesView(APIView):
+    """City names in a state, for the form's suggestions. GET /api/v1/places/?state=TX"""
+
+    def get(self, request):
+        state = request.query_params.get("state", "").strip().upper()
+        if state not in STATE_CODES:
+            return Response({"error": "invalid_state", "detail": "Use a two-letter state code, e.g. TX."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        cities = cities_in_state(state)
+        resp = Response({"state": state, "count": len(cities), "cities": cities})
+        resp["Cache-Control"] = "public, max-age=86400"
+        return resp
 
 
 class HealthView(APIView):

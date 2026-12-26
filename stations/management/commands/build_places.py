@@ -77,7 +77,8 @@ class Command(BaseCommand):
         PLACES_FILE.parent.mkdir(parents=True, exist_ok=True)
         with open(PLACES_FILE, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
-            w.writerow(["state", "key", "name", "lat", "lng", "source"])
-            for (state, key), (prio, _, _, name, lat, lng) in sorted(best.items()):
-                w.writerow([state, key, name, f"{lat:.6f}", f"{lng:.6f}", "place" if prio == 0 else "cousub"])
+            w.writerow(["state", "key", "name", "lat", "lng", "source", "land_sqmi"])
+            for (state, key), (prio, _, neg_land, name, lat, lng) in sorted(best.items()):
+                w.writerow([state, key, name, f"{lat:.6f}", f"{lng:.6f}",
+                            "place" if prio == 0 else "cousub", f"{-neg_land / 2_589_988:.2f}"])
         self.stdout.write(self.style.SUCCESS(f"Wrote {len(best):,} places to {PLACES_FILE}"))

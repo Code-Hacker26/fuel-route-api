@@ -43,3 +43,15 @@ class CorridorTests(SimpleTestCase):
     def test_scales_to_provider_distance(self):
         line = densify([(39.0, -100.0), (39.0, -95.0)], total_miles=300)
         self.assertAlmostEqual(line.total_miles, 300)
+
+
+class SuggestTests(SimpleTestCase):
+    def test_typo_in_same_state(self):
+        from routing.services.geocoder import suggest
+        self.assertEqual(suggest("Los Angles", "CA")[0], "Los Angeles, CA")
+        self.assertEqual(suggest("Huston", "TX")[0], "Houston, TX")
+
+    def test_right_name_wrong_state_prefers_bigger_city(self):
+        from routing.services.geocoder import suggest
+        self.assertEqual(suggest("New York", "RI")[0], "New York, NY")
+        self.assertEqual(suggest("Chicago", "IN")[0], "Chicago, IL")

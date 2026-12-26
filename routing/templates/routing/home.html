@@ -27,15 +27,17 @@
   <form action="{% url 'home' %}" method="get">
     <fieldset>
       <legend>Start</legend>
-      <input name="start_city" value="{{ form.start_city }}" placeholder="City" aria-label="Start city" required>
-      <select name="start_state" aria-label="Start state">
+      <input name="start_city" value="{{ form.start_city }}" placeholder="City" aria-label="Start city" list="start-cities" autocomplete="off" required>
+      <datalist id="start-cities"></datalist>
+      <select name="start_state" id="start_state" aria-label="Start state">
         {% for code, name in states %}<option value="{{ code }}"{% if code == form.start_state %} selected{% endif %}>{{ name }} ({{ code }})</option>{% endfor %}
       </select>
     </fieldset>
     <fieldset>
       <legend>Finish</legend>
-      <input name="finish_city" value="{{ form.finish_city }}" placeholder="City" aria-label="Finish city" required>
-      <select name="finish_state" aria-label="Finish state">
+      <input name="finish_city" value="{{ form.finish_city }}" placeholder="City" aria-label="Finish city" list="finish-cities" autocomplete="off" required>
+      <datalist id="finish-cities"></datalist>
+      <select name="finish_state" id="finish_state" aria-label="Finish state">
         {% for code, name in states %}<option value="{{ code }}"{% if code == form.finish_state %} selected{% endif %}>{{ name }} ({{ code }})</option>{% endfor %}
       </select>
     </fieldset>
@@ -51,5 +53,23 @@
     <li><a href="{% url 'health' %}">GET /api/v1/health/</a></li>
   </ul>
   <p>Places can be <code>"City, ST"</code>, <code>"City, State"</code> or <code>"lat,lng"</code>. See the README for details.</p>
+<script>
+  // City suggestions for the chosen state (from the same Census table the API uses).
+  const cities = {};
+  async function fillCities(side) {
+    const state = document.getElementById(side + "_state").value;
+    if (!cities[state]) {
+      const res = await fetch("{% url 'places' %}?state=" + state);
+      cities[state] = res.ok ? (await res.json()).cities : [];
+    }
+    document.getElementById(side + "-cities").replaceChildren(
+      ...cities[state].map(name => Object.assign(document.createElement("option"), { value: name }))
+    );
+  }
+  for (const side of ["start", "finish"]) {
+    document.getElementById(side + "_state").addEventListener("change", () => fillCities(side));
+    fillCities(side);
+  }
+</script>
 </body>
 </html>

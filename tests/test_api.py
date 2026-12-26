@@ -79,6 +79,23 @@ class RouteApiTests(TestCase):
         self.assertEqual(resp.json()["field"], "start")
         self.assertEqual(self.post(start_fuel_miles=900).status_code, 400)
 
+    def test_unknown_place_suggests_alternatives(self):
+        resp = self.post(start="New York, RI")
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.json()["suggestions"][0], "New York, NY")
+        self.assertIn("Did you mean New York, NY", resp.json()["detail"])
+
+    def test_map_error_links_to_suggestion(self):
+        page = self.client.get("/api/v1/route/map/", {"start": "New York, RI", "finish": "39.0,-91.0"})
+        self.assertEqual(page.status_code, 400)
+        self.assertContains(page, "start=New+York%2C+NY", status_code=400)
+
+    def test_places_endpoint(self):
+        resp = self.client.get("/api/v1/places/", {"state": "ri"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Providence", resp.json()["cities"])
+        self.assertEqual(self.client.get("/api/v1/places/", {"state": "ZZ"}).status_code, 400)
+
     def test_unreachable_gap(self):
         TruckStop.objects.all().delete()
         reset_station_index()
