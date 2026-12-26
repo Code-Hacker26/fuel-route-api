@@ -96,4 +96,19 @@ class HomePageTests(TestCase):
     def test_home_page_has_route_form(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, 'action="/api/v1/route/map/"')
+        self.assertContains(res, '<option value="TX"')
+        self.assertNotContains(res, '<option value="HI"')
+
+    def test_form_redirects_to_map_with_city_and_state(self):
+        res = self.client.get("/", {"start_city": "Chicago", "start_state": "IL",
+                                    "finish_city": "Houston", "finish_state": "TX",
+                                    "start_fuel_miles": "", "stop_cost_usd": "0"})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res["Location"], "/api/v1/route/map/?start=Chicago%2C+IL"
+                                          "&finish=Houston%2C+TX&stop_cost_usd=0")
+
+    def test_form_without_city_shows_error(self):
+        res = self.client.get("/", {"start_city": " ", "start_state": "IL",
+                                    "finish_city": "Houston", "finish_state": "TX"})
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Enter a city")

@@ -10,7 +10,10 @@
   p.sub { color: #6b7280; margin-top: 0; }
   form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 24px 0; }
   label { font-size: 13px; color: #374151; display: grid; gap: 4px; }
-  input { font: inherit; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; grid-column: 1 / -1; }
+  legend { font-size: 13px; color: #374151; padding: 0; margin-bottom: 4px; }
+  .err { color: #b91c1c; }
+  input, select { font: inherit; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; }
   button { grid-column: 1 / -1; font: inherit; padding: 10px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
   code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; }
   ul { padding-left: 18px; }
@@ -20,9 +23,22 @@
   <h1>Fuel Route API</h1>
   <p class="sub">Cheapest fuel stops between two places in the USA: 500-mile range, 10 mpg.</p>
 
-  <form action="{% url 'route-map' %}" method="get">
-    <label>Start <input name="start" value="New York, NY" required></label>
-    <label>Finish <input name="finish" value="Los Angeles, CA" required></label>
+  {% if error %}<p class="err">{{ error }}</p>{% endif %}
+  <form action="{% url 'home' %}" method="get">
+    <fieldset>
+      <legend>Start</legend>
+      <input name="start_city" value="{{ form.start_city }}" placeholder="City" aria-label="Start city" required>
+      <select name="start_state" aria-label="Start state">
+        {% for code, name in states %}<option value="{{ code }}"{% if code == form.start_state %} selected{% endif %}>{{ name }} ({{ code }})</option>{% endfor %}
+      </select>
+    </fieldset>
+    <fieldset>
+      <legend>Finish</legend>
+      <input name="finish_city" value="{{ form.finish_city }}" placeholder="City" aria-label="Finish city" required>
+      <select name="finish_state" aria-label="Finish state">
+        {% for code, name in states %}<option value="{{ code }}"{% if code == form.finish_state %} selected{% endif %}>{{ name }} ({{ code }})</option>{% endfor %}
+      </select>
+    </fieldset>
     <label>Fuel at start (miles) <input name="start_fuel_miles" type="number" min="0" max="500" placeholder="500 (full tank)"></label>
     <label>Cost per extra stop ($) <input name="stop_cost_usd" type="number" min="0" max="500" step="any" placeholder="10"></label>
     <button type="submit">Show route and fuel stops</button>

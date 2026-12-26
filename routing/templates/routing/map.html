@@ -41,6 +41,7 @@
     <h1>Could not plan this route</h1>
     <p class="error">{{ error }}</p>
   {% endif %}
+  <p><a href="{% url 'home' %}">&larr; New route</a></p>
 </div>
 {{ plan|json_script:"plan-data" }}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

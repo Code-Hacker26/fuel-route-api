@@ -1,10 +1,13 @@
-from django.shortcuts import render
+from urllib.parse import urlencode
+
+from django.shortcuts import redirect, render
+from django.urls import reverse
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .serializers import RouteRequestSerializer
-from .services.geocoder import GeocodingError
+from .services.geocoder import STATE_NAMES, GeocodingError
 from .services.optimizer import NoFeasiblePlan
 from .services.planner import plan_route
 from .services.providers import RoutingError
@@ -72,6 +75,36 @@ class HealthView(APIView):
         return Response({"status": "ok", "stations_loaded": len(get_station_index())})
 
 
+# States for the form's dropdowns. Hawaii is left out: no road route to the mainland.
+_FORM_STATES = sorted(
+    (code, name.title().replace(" Of ", " of "))
+    for name, code in STATE_NAMES.items() if code != "HI"
+)
+_OPTIONAL_FIELDS = ("start_fuel_miles", "stop_cost_usd", "corridor_miles")
+
+
 def home(request):
-    """Start page: a form that opens the route map, plus links to the API."""
-    return render(request, "routing/home.html")
+    """Start page: city + state form that opens the route map, plus links to the API.
+
+    The form submits here; we turn city + state into "City, ST" and redirect to the
+    map, so the map URL stays the same one the API returns as map_url.
+    """
+    q = request.GET
+    form = {
+        "start_city": q.get("start_city", "New York").strip(),
+        "start_state": q.get("start_state", "NY"),
+        "finish_city": q.get("finish_city", "Los Angeles").strip(),
+        "finish_state": q.get("finish_state", "CA"),
+    }
+    error = None
+    if "start_city" in q:
+        if form["start_city"] and form["finish_city"]:
+            params = {
+                "start": f"{form['start_city']}, {form['start_state']}",
+                "finish": f"{form['finish_city']}, {form['finish_state']}",
+            }
+            params.update({k: q[k] for k in _OPTIONAL_FIELDS if q.get(k, "").strip()})
+            return redirect(f"{reverse('route-map')}?{urlencode(params)}")
+        error = "Enter a city for both start and finish."
+    return render(request, "routing/home.html",
+                  {"states": _FORM_STATES, "form": form, "error": error})
