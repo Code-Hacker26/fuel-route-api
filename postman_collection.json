@@ -96,6 +96,23 @@
       }
     },
     {
+      "name": "No road route (Honolulu -> Los Angeles)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base}}/api/v1/route/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Honolulu, HI\",\n  \"finish\": \"Los Angeles, CA\"\n}"
+        }
+      }
+    },
+    {
       "name": "GET with query params",
       "request": {
         "method": "GET",

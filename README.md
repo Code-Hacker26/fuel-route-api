@@ -10,6 +10,8 @@ cheapest places to fuel up along it (500-mile range), and the total fuel cost at
 - Typical response: ~0.1 s for a 700-mile trip, ~0.9 s coast to coast (mostly the
   routing call), ~15 ms when cached.
 
+![New York to Los Angeles: route, fuel stops and cost](docs/map.jpg)
+
 ## Quick start
 
 ```bash
@@ -72,10 +74,17 @@ same plan (same options), served from the cache, so it costs no extra routing ca
 `cheapest_possible_cost` / `cheapest_possible_stops` show the absolute cheapest plan
 next to the chosen one (see "Choosing the stops").
 
-Errors: `400` bad input or unknown place, `422` no feasible plan (a stretch longer
-than 500 miles without a station, or not enough starting fuel to reach the first
-one), `502` routing service failed. An unknown place
-comes with suggestions: close spellings in the same state first, then the same name
+Errors, all as JSON with an `error` code and a readable `detail`:
+
+| Status | `error` | When |
+|---|---|---|
+| 400 | `invalid_request`, `location_not_found` | Bad input, or a place that is not in the USA / not found |
+| 422 | `no_feasible_plan` | A stretch longer than 500 miles without a station, or not enough starting fuel to reach the first one |
+| 422 | `no_route` | No road between the two places (e.g. Honolulu to Los Angeles) |
+| 502 | `routing_failed` | The routing service is down, busy or answered badly |
+| 503 | `stations_not_loaded` | `load_stations` has not been run |
+
+An unknown place comes with suggestions: close spellings in the same state first, then the same name
 in other states, biggest first:
 
 ```json
@@ -87,7 +96,7 @@ in other states, biggest first:
 `GET /api/v1/places/?state=TX` lists the place names in a state (used by the form's
 city suggestions).
 
-`GET /api/v1/health/` reports how many stations are loaded.
+`GET /api/v1/health/` reports how many stations are loaded (503 if none).
 
 ## How it works
 
@@ -177,7 +186,8 @@ making fewer stops is visible: 1% or less on the routes above. Send
   mostly reflects the city-level coordinates.
 - No safety reserve: the cheapest plan reaches some stops with an empty tank. A
   reserve would be a small change (plan with range minus reserve).
-- In-memory cache per process; Redis for several workers. PostGIS if the station
+- In-memory cache per process, so the Docker image runs one gunicorn process with
+  threads; Redis for several workers. PostGIS if the station
   list grows a lot.
 
 ## Layout
