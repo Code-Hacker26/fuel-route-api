@@ -30,6 +30,9 @@ class NoRouteError(RoutingError):
 
 
 NO_ROUTE_MESSAGE = "No road route between these two places."
+# OSRM moves each point to the nearest road. Further than this, the point is not a
+# usable start or finish (in a lake, at sea, or deep in roadless country).
+MAX_SNAP_MILES = 15.0
 
 
 @dataclass
@@ -64,10 +67,14 @@ class OSRMProvider:
         if status >= 400 or code != "Ok" or not data.get("routes"):
             raise RoutingError(_http_problem(status) if status >= 400 else f"OSRM answered: {code}")
         try:
+            for end, waypoint in zip(("start", "finish"), data.get("waypoints") or []):
+                moved = (waypoint.get("distance") or 0) / METERS_PER_MILE
+                if moved > MAX_SNAP_MILES:
+                    raise NoRouteError(f"The {end} point is {moved:.0f} miles from the nearest road.")
             r = data["routes"][0]
             coords = decode_polyline(r["geometry"], precision=6)
             return Route(coords, r["distance"] / METERS_PER_MILE, r["duration"], self.name)
-        except (KeyError, TypeError, IndexError) as exc:
+        except (KeyError, TypeError, IndexError, AttributeError) as exc:
             raise RoutingError(f"Unexpected OSRM response: {exc.__class__.__name__}")
 
 

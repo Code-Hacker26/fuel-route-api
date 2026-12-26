@@ -72,14 +72,19 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         "LOCATION": "fuel-route",
-        "OPTIONS": {"MAX_ENTRIES": 2000},
+        # A coast-to-coast route is ~0.7 MB in the cache, a finished plan ~40 KB.
+        "OPTIONS": {"MAX_ENTRIES": 500},
     }
 }
 
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    # A public, read-only API: no login, no cookies.
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
+    "EXCEPTION_HANDLER": "routing.exceptions.api_exception_handler",
 }
 
 LANGUAGE_CODE = "en-us"

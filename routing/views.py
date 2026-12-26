@@ -16,14 +16,24 @@ from .services.station_index import StationsNotLoaded, get_station_index
 
 def _query(request):
     """Query params as a dict, ignoring blank values (e.g. empty form fields)."""
-    return {k: v for k, v in request.query_params.dict().items() if v.strip()}
+    return {k: v for k, v in request.GET.dict().items() if v.strip()}
+
+
+def _flatten(errors):
+    """{"start": ["This field is required."]} -> "start: This field is required." """
+    parts = []
+    for field, messages in errors.items():
+        text = " ".join(str(m) for m in (messages if isinstance(messages, (list, tuple)) else [messages]))
+        parts.append(text if field == "non_field_errors" else f"{field}: {text}")
+    return " ".join(parts)
 
 
 def _run(data):
     """Validate input and plan the route. Returns (body, http_status)."""
     serializer = RouteRequestSerializer(data=data)
     if not serializer.is_valid():
-        return {"error": "invalid_request", "details": serializer.errors}, status.HTTP_400_BAD_REQUEST
+        return {"error": "invalid_request", "detail": _flatten(serializer.errors),
+                "fields": serializer.errors}, status.HTTP_400_BAD_REQUEST
     v = serializer.validated_data
     try:
         result = plan_route(
@@ -63,24 +73,22 @@ class RouteView(APIView):
         return Response(body, status=code)
 
 
-class RouteMapView(APIView):
+def route_map(request):
     """HTML map (Leaflet) of the same plan. Uses the cached result when available."""
-
-    def get(self, request):
-        query = _query(request)
-        body, code = _run(query)
-        # "Did you mean" links: the same map with the misspelled field replaced.
-        fixes = [
-            {"label": label, "url": f"{reverse('route-map')}?{urlencode({**query, body['field']: label})}"}
-            for label in body.get("suggestions") or [] if body.get("field")
-        ]
-        cheapest_url = f"{reverse('route-map')}?{urlencode({**query, 'stop_cost_usd': 0})}"
-        return render(
-            request, "routing/map.html",
-            {"plan": body, "ok": code == 200, "error": body.get("detail") or body.get("details"),
-             "fixes": fixes, "cheapest_url": cheapest_url},
-            status=code,
-        )
+    query = _query(request)
+    body, code = _run(query)
+    # "Did you mean" links: the same map with the misspelled field replaced.
+    fixes = [
+        {"label": label, "url": f"{reverse('route-map')}?{urlencode({**query, body['field']: label})}"}
+        for label in body.get("suggestions") or [] if body.get("field")
+    ]
+    cheapest_url = f"{reverse('route-map')}?{urlencode({**query, 'stop_cost_usd': 0})}"
+    return render(
+        request, "routing/map.html",
+        {"plan": body, "ok": code == 200, "error": body.get("detail"),
+         "fixes": fixes, "cheapest_url": cheapest_url},
+        status=code,
+    )
 
 
 class PlacesView(APIView):

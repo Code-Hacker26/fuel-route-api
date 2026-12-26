@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import threading
 import time
 from urllib.parse import urlencode
 
@@ -14,6 +15,16 @@ from .geo import downsample
 from .optimizer import StationOnRoute, plan_fuel_stops
 from .providers import get_provider
 from .station_index import StationsNotLoaded, get_station_index
+
+
+# Two requests for the same new route at the same moment must not both call the
+# routing API: the second one waits for the first and then reads the cache.
+_route_locks = [threading.Lock() for _ in range(64)]
+
+
+def _num(value):
+    """12.5 -> "12.5", 250.0 -> "250" (for URLs)."""
+    return f"{value:.6f}".rstrip("0").rstrip(".")
 
 
 def _cache_key(start, finish, *params):
@@ -65,33 +76,40 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     route = cache.get(route_key)
     routing_calls = 0
     if route is None:
-        route = get_provider().route(start, finish)  # the only external call
-        routing_calls = 1
-        cache.set(route_key, route, cfg["CACHE_TTL_SECONDS"])
+        with _route_locks[hash(route_key) % len(_route_locks)]:
+            route = cache.get(route_key)
+            if route is None:
+                route = get_provider().route(start, finish)  # the only external call
+                routing_calls = 1
+                cache.set(route_key, route, cfg["CACHE_TTL_SECONDS"])
     t_route = time.perf_counter()
 
-    line = densify(route.coords, total_miles=route.distance_miles)
+    # Plan on the same 0.1-mile grid the response reports, so the numbers a client
+    # sees (distance, mile markers, fuel) always add up exactly.
+    total_miles = round(route.distance_miles, 1)
+    line = densify(route.coords, total_miles=total_miles)
     match = stations_along_route(line, idx.lat, idx.lng, idx.xyz, corridor)
     candidates = [
-        StationOnRoute(ref=(int(i), float(off)), mile=float(mile), price=float(idx.price[i]))
+        StationOnRoute(ref=(int(i), float(off)), mile=min(round(float(mile), 1), total_miles),
+                       price=float(idx.price[i]))
         for i, off, mile in zip(match.station_idx, match.offset_miles, match.mile_marker)
     ]
-    plan = plan_fuel_stops(candidates, route.distance_miles, tank, mpg, start_fuel, stop_cost)
+    plan = plan_fuel_stops(candidates, total_miles, tank, mpg, start_fuel, stop_cost)
     # The absolute cheapest plan (no cost per stop), reported next to the chosen one
     # so the price of making fewer stops is visible. A few milliseconds.
     cheapest = plan if stop_cost == 0 else plan_fuel_stops(
-        candidates, route.distance_miles, tank, mpg, start_fuel, stop_cost=0.0)
+        candidates, total_miles, tank, mpg, start_fuel, stop_cost=0.0)
     if plan.total_cost - cheapest.total_cost < 0.005:   # same money: the chosen plan is the cheapest
         cheapest = plan
 
     # Options that differ from the defaults, so map_url shows this same plan.
     options = {}
     if start_fuel != tank:
-        options["start_fuel_miles"] = f"{start_fuel:g}"
+        options["start_fuel_miles"] = _num(start_fuel)
     if stop_cost != cfg["STOP_COST_USD"]:
-        options["stop_cost_usd"] = f"{stop_cost:g}"
+        options["stop_cost_usd"] = _num(stop_cost)
     if corridor != cfg["CORRIDOR_MILES"]:
-        options["corridor_miles"] = f"{corridor:g}"
+        options["corridor_miles"] = _num(corridor)
 
     result = _build_response(start, finish, route, plan, cheapest, idx, len(candidates), corridor,
                              stop_cost, options)

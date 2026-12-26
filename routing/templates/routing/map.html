@@ -50,7 +50,7 @@
       <span><i class="pin finish">B</i> Finish</span>
       <span><i class="pin stop">1</i> Fuel stop</span>
     </div>
-    <div>{{ plan.summary.distance_miles }} mi · {{ plan.summary.duration_hours }} h · {{ plan.summary.fuel_stops }} fuel stops</div>
+    <div>{{ plan.summary.distance_miles }} mi · {{ plan.summary.duration_hours }} h · {{ plan.summary.fuel_stops }} fuel stop{{ plan.summary.fuel_stops|pluralize }}</div>
     <div class="total">Fuel cost: ${{ plan.summary.total_fuel_cost|floatformat:2 }} ({{ plan.summary.gallons_bought|floatformat:2 }} gal)</div>
     {% if plan.summary.fuel_stops %}
     <p class="note">
@@ -58,7 +58,7 @@
         This is the cheapest possible plan for this route.
       {% else %}
         Cheapest possible: ${{ plan.summary.cheapest_possible_cost|floatformat:2 }}, but with
-        {{ plan.summary.cheapest_possible_stops }} stops. <a href="{{ cheapest_url }}">Show it</a>
+        {{ plan.summary.cheapest_possible_stops }} stop{{ plan.summary.cheapest_possible_stops|pluralize }}. <a href="{{ cheapest_url }}">Show it</a>
       {% endif %}
     </p>
     {% endif %}

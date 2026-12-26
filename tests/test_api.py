@@ -1,3 +1,5 @@
+import threading
+import time
 from unittest import mock
 
 from django.core.cache import cache
@@ -5,8 +7,9 @@ from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient
 
 from routing.services.geocoder import Location
+from routing.services.planner import plan_route
 from routing.services.providers import NoRouteError, OSRMProvider, Route, RoutingError
-from routing.services.station_index import reset_station_index
+from routing.services.station_index import get_station_index, reset_station_index
 from stations.models import TruckStop
 
 
@@ -153,6 +156,75 @@ class RouteApiTests(TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertEqual(resp.json()["error"], "invalid_request")
 
+    def test_every_error_has_a_code_and_readable_detail(self):
+        invalid = self.client.post("/api/v1/route/", {"finish": "39.0,-91.0", "stop_cost_usd": "x"}, format="json")
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(invalid.json()["error"], "invalid_request")
+        self.assertIn("start: This field is required.", invalid.json()["detail"])
+        self.assertIn("stop_cost_usd", invalid.json()["fields"])
+
+        bad_json = self.client.post("/api/v1/route/", data="{oops", content_type="application/json")
+        self.assertEqual((bad_json.status_code, bad_json.json()["error"]), (400, "parse_error"))
+        nested = self.client.post("/api/v1/route/", data="[" * 100_000, content_type="application/json")
+        self.assertEqual((nested.status_code, nested.json()["error"]), (400, "parse_error"))
+        wrong_method = self.client.delete("/api/v1/route/")
+        self.assertEqual((wrong_method.status_code, wrong_method.json()["error"]), (405, "method_not_allowed"))
+        wrong_type = self.client.post("/api/v1/route/", data="a=b", content_type="text/plain")
+        self.assertEqual((wrong_type.status_code, wrong_type.json()["error"]), (415, "unsupported_media_type"))
+        huge = self.post(start={"lat": 10 ** 400, "lng": -100})
+        self.assertEqual((huge.status_code, huge.json()["error"]), (400, "location_not_found"))
+
+    def test_unexpected_error_is_a_json_500(self):
+        with mock.patch.object(FakeProvider, "route", side_effect=ZeroDivisionError("boom")), \
+                self.assertLogs(level="ERROR"):                        # the traceback goes to the log
+            resp = self.post()
+        self.assertEqual(resp.status_code, 500)
+        self.assertEqual(resp.json(), {"error": "server_error", "detail": "Unexpected server error."})
+
+    def test_urls_work_without_the_trailing_slash(self):
+        body = {"start": "39.0,-104.0", "finish": "39.0,-91.0"}
+        self.assertEqual(self.client.post("/api/v1/route", body, format="json").status_code, 200)
+        self.assertEqual(self.client.get("/api/v1/route", body).status_code, 200)
+        self.assertEqual(self.client.get("/api/v1/route/map", body).status_code, 200)
+        self.assertEqual(self.client.get("/api/v1/health").status_code, 200)
+
+    def test_fuel_equal_to_the_reported_distance_needs_no_stop(self):
+        # 300.04 miles is reported as 300.0; a truck with 300 miles of fuel must not
+        # be sent to a station to buy a hundredth of a gallon.
+        short = Route([(39.0, -104.0 + i * 0.5) for i in range(12)], 300.04, 5 * 3600, "fake")
+        with mock.patch.object(FakeProvider, "route", return_value=short):
+            data = self.post(start_fuel_miles=300).json()
+        self.assertEqual(data["summary"]["distance_miles"], 300.0)
+        self.assertEqual(data["fuel_stops"], [])
+        self.assertEqual(data["summary"]["total_fuel_cost"], 0)
+
+    def test_same_route_asked_twice_at_once_makes_one_routing_call(self):
+        get_station_index()  # load in this thread; the workers below must not touch the database
+
+        def slow_route(start, finish):
+            FakeProvider.calls += 1
+            time.sleep(0.3)
+            return Route([(39.0, -104.0 + i * 0.5) for i in range(27)], 700.0, 42000, "fake")
+
+        with mock.patch.object(FakeProvider, "route", side_effect=slow_route):
+            workers = [threading.Thread(target=plan_route, args=("39.0,-104.0", "39.0,-91.0"),
+                                        kwargs={"stop_cost_usd": cost}) for cost in (0, 5, 10, 20)]
+            for w in workers:
+                w.start()
+            for w in workers:
+                w.join()
+        self.assertEqual(FakeProvider.calls, 1)
+
+    def test_map_page_wording(self):
+        ok = self.client.get("/api/v1/route/map/", {"start": "39.0,-104.0", "finish": "39.0,-91.0"})
+        self.assertContains(ok, "1 fuel stop<")                       # not "1 fuel stops"
+        bad = self.client.get("/api/v1/route/map/", {"finish": "39.0,-91.0"})
+        self.assertContains(bad, "start: This field is required.", status_code=400)
+        self.assertNotContains(bad, "ErrorDetail", status_code=400)
+        html_only = self.client.get("/api/v1/route/map/", {"start": "39.0,-104.0", "finish": "39.0,-91.0"},
+                                    HTTP_ACCEPT="text/html")
+        self.assertEqual(html_only.status_code, 200)
+
     def test_large_response_is_gzipped(self):
         resp = self.client.get("/api/v1/route/", {"start": "39.0,-104.0", "finish": "39.0,-91.0"},
                                HTTP_ACCEPT_ENCODING="gzip")
@@ -194,6 +266,12 @@ class OsrmProviderTests(SimpleTestCase):
     def test_no_route_is_not_a_server_error(self):
         with self.assertRaises(NoRouteError):
             self.route(400, {"code": "NoRoute", "message": "Impossible route between points"})
+
+    def test_point_far_from_any_road(self):
+        body = {"code": "Ok", "waypoints": [{"distance": 5.0}, {"distance": 80_000.0}],
+                "routes": [{"geometry": "_p~iF~ps|U_ulLnnqC", "distance": 1609.344, "duration": 60}]}
+        with self.assertRaisesMessage(NoRouteError, "finish point is 50 miles from the nearest road"):
+            self.route(200, body)
 
     def test_rate_limit_and_bad_answers(self):
         with self.assertRaisesMessage(RoutingError, "busy"):

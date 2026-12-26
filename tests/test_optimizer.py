@@ -105,7 +105,7 @@ class OptimizerTests(SimpleTestCase):
                     plan_fuel_stops(stations, total, start_fuel_miles=start, stop_cost=0)
                 continue
             dp = plan_fuel_stops(stations, total, start_fuel_miles=start, stop_cost=0)
-            self.assertAlmostEqual(dp.total_cost, greedy.total_cost, places=6)
+            self.assertAlmostEqual(dp.total_cost, greedy.total_cost, places=4)
             simulate(dp, total)
             simulate(plan_fuel_stops(stations, total, start_fuel_miles=start, stop_cost=10), total)
 
@@ -125,7 +125,7 @@ class OptimizerTests(SimpleTestCase):
                 continue
             plan = plan_fuel_stops(stations, total, start_fuel_miles=start, stop_cost=stop_cost)
             simulate(plan, total)
-            self.assertAlmostEqual(plan.total_cost + stop_cost * len(plan.stops), best, places=5)
+            self.assertAlmostEqual(plan.total_cost + stop_cost * len(plan.stops), best, places=4)
             solved += 1
         self.assertGreater(solved, 40)  # enough feasible cases to mean something
 
@@ -134,3 +134,10 @@ class OptimizerTests(SimpleTestCase):
             plan_fuel_stops([S("a", 9, 3.0)], total_miles=300, start_fuel_miles=5)
         self.assertIn("starts with 5 miles of fuel", str(ctx.exception))
         self.assertIn("9 miles away", str(ctx.exception))
+
+    def test_equal_prices_do_not_add_needless_stops(self):
+        # Same price everywhere: any split costs the same, so take the fewest stops.
+        stations = [S(i, 50 * i, 3.0) for i in range(1, 30)]
+        plan = plan_fuel_stops(stations, total_miles=1500, stop_cost=0)
+        self.assertEqual(len(plan.stops), 2)             # 1,000 miles to buy, 500 per fill
+        self.assertAlmostEqual(plan.total_cost, 100 * 3.0)

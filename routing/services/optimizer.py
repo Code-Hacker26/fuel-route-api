@@ -26,6 +26,10 @@ from bisect import bisect_right
 from dataclasses import dataclass, field
 
 EPS = 1e-9
+# Among equally cheap plans, prefer the one with fewer stops (prices tie often:
+# chains post the same price at neighbouring stations). One millionth of a dollar
+# per stop decides ties without changing any real cost.
+TIE_BREAK_USD = 1e-6
 
 
 @dataclass(frozen=True)
@@ -165,6 +169,7 @@ def plan_fuel_stops(stations, total_miles, tank_range=500.0, mpg=10.0, start_fue
     if not 0 <= f0 <= U:
         raise ValueError("start_fuel_miles must be between 0 and the tank range.")
     plan = FuelPlan(total_miles, mpg, U, f0)
+    stop_cost = max(float(stop_cost), TIE_BREAK_USD)
 
     # One candidate per position: several stations share a city's coordinates.
     by_mile = {}
