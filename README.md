@@ -9,8 +9,8 @@ cheapest places to fuel up along it (500-mile range), and the total fuel cost at
 - **One routing API call per request** (OSRM, free, no key). Repeat requests: zero.
 - Station coordinates and input geocoding are done **offline** from the US Census
   gazetteer, so nothing else touches the network.
-- Typical response: ~0.1 s for a 700-mile trip, ~0.9 s coast to coast (mostly the
-  routing call), ~15 ms when cached.
+- Typical response: ~50 ms for a 700-mile trip, ~0.15 s coast to coast (about 45 ms
+  is this code, the rest is the routing call), ~5 ms when cached.
 
 ![New York to Los Angeles: route, fuel stops and cost](docs/map.jpg)
 
@@ -58,7 +58,7 @@ Response (trimmed):
     "gallons_bought": 231.05, "total_fuel_cost": 705.66, "avg_price_per_gallon": 3.054,
     "cheapest_possible_cost": 698.63, "cheapest_possible_stops": 15,
     "start_fuel_miles": 500.0, "stations_in_corridor": 449,
-    "routing_calls": 1, "cached": false, "computed_in_ms": 848.0
+    "routing_calls": 1, "cached": false, "computed_in_ms": 138.5
   },
   "fuel_stops": [
     {"order": 1, "opis_id": 72445, "name": "SHEETZ #639", "address": "I-80 Exit 223",
@@ -137,7 +137,7 @@ geometry (~35k points coast to coast) is densified to ≤0.5-mile steps and put 
 `scipy` KD-tree on unit-sphere coordinates, so distances are true great-circle
 distances with no map projection. Each station inside the route's bounding box
 gets its nearest route point: that gives its distance from the road and its mile
-marker. ~5 ms for 6.4k stations.
+marker. ~7 ms coast to coast.
 
 **Choosing the stops** (`routing/services/optimizer.py`). The cheapest plan on a
 fixed route has a known structure (Khuller, Malekian & Mestre, *To fill or not to
@@ -176,6 +176,30 @@ making fewer stops is visible: 1% or less on the routes above. Send
 - Against the classic greedy algorithm (kept as `greedy_fuel_plan`): same cost on
   500 random routes with `stop_cost=0`. Every plan is also "driven" in the tests to
   check it never runs dry and never overfills.
+
+## Where the time goes
+
+`python scripts/time_stages.py` times each step of a first request. New York to
+Los Angeles (2,810 miles), on a small cloud VM:
+
+| Step | Time |
+|---|---|
+| Routing call (network + OSRM) | 25 to 400 ms |
+| Decode the route line (35k points) | 6 ms |
+| Densify, mile markers | 5 ms |
+| Stations near the route | 7 ms |
+| Fuel plan, and the cheapest possible plan | 20 ms |
+| Build the answer, JSON, gzip | 5 ms |
+| **This code, total** | **~45 ms** |
+
+The routing call is the part this code does not control: ~25 ms for a short route
+on an open connection, ~100 ms coast to coast, ~130 ms more when a new connection
+has to be set up, and more when the public server is busy. A repeat request skips
+all of it (~5 ms).
+
+Profiling paid off once already. Decoding the route line in a Python loop took
+37 ms, more than every other step together. It is now done with array operations,
+and the answers are byte-for-byte the same on 84 recorded requests.
 
 ## Assumptions
 
@@ -242,5 +266,6 @@ routing/templates/          Leaflet map
 tests/                      optimizer, geometry, API (routing mocked)
 data/                       fuel price CSV, us_places.csv (from Census gazetteer 2025)
 scripts/check_real_routes.py  planner vs exact solver on 11 real routes
+scripts/time_stages.py        time of each step of a request
 postman_collection.json     ready-made requests
 ```
