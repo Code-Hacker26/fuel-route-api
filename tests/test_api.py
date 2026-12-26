@@ -51,6 +51,29 @@ class RouteApiTests(TestCase):
         self.assertAlmostEqual(data["summary"]["total_fuel_cost"], 20 * 3.10, places=2)
         self.assertEqual(data["route"]["type"], "FeatureCollection")
 
+    def test_reports_the_cheapest_possible_plan_for_comparison(self):
+        # The comparison fields must be exactly what a stop_cost_usd=0 request returns,
+        # and the cheapest plan can never cost more than the default one.
+        default = self.post().json()["summary"]
+        cheapest = self.post(stop_cost_usd=0).json()["summary"]
+        self.assertEqual(default["cheapest_possible_cost"], cheapest["total_fuel_cost"])
+        self.assertEqual(default["cheapest_possible_stops"], cheapest["fuel_stops"])
+        self.assertLessEqual(cheapest["total_fuel_cost"], default["total_fuel_cost"])
+        self.assertAlmostEqual(default["avg_price_per_gallon"], 3.10, places=3)
+
+    def test_map_url_keeps_the_options(self):
+        data = self.post(start_fuel_miles=250, stop_cost_usd=0).json()
+        self.assertIn("start_fuel_miles=250", data["map_url"])
+        self.assertIn("stop_cost_usd=0", data["map_url"])
+        self.assertNotIn("stop_cost_usd", self.post().json()["map_url"])
+        page = self.client.get(data["map_url"])
+        self.assertEqual(page.status_code, 200)
+
+    def test_low_start_fuel_is_explained(self):
+        resp = self.post(start_fuel_miles=20)
+        self.assertEqual(resp.status_code, 422)
+        self.assertIn("starts with 20 miles of fuel", resp.json()["detail"])
+
     def test_repeat_request_is_cached(self):
         self.post()
         again = self.post().json()

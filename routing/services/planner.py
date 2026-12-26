@@ -71,8 +71,22 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
         for i, off, mile in zip(match.station_idx, match.offset_miles, match.mile_marker)
     ]
     plan = plan_fuel_stops(candidates, route.distance_miles, tank, mpg, start_fuel, stop_cost)
+    # The absolute cheapest plan (no cost per stop), reported next to the chosen one
+    # so the price of making fewer stops is visible. A few milliseconds.
+    cheapest = plan if stop_cost == 0 else plan_fuel_stops(
+        candidates, route.distance_miles, tank, mpg, start_fuel, stop_cost=0.0)
 
-    result = _build_response(start, finish, route, plan, idx, len(candidates), corridor, stop_cost)
+    # Options that differ from the defaults, so map_url shows this same plan.
+    options = {}
+    if start_fuel != tank:
+        options["start_fuel_miles"] = f"{start_fuel:g}"
+    if stop_cost != cfg["STOP_COST_USD"]:
+        options["stop_cost_usd"] = f"{stop_cost:g}"
+    if corridor != cfg["CORRIDOR_MILES"]:
+        options["corridor_miles"] = f"{corridor:g}"
+
+    result = _build_response(start, finish, route, plan, cheapest, idx, len(candidates), corridor,
+                             stop_cost, options)
     result["summary"]["computed_in_ms"] = round((time.perf_counter() - t0) * 1000, 1)
     result["summary"]["routing_ms"] = round((t_route - t0) * 1000, 1)
     result["summary"]["routing_calls"] = routing_calls
@@ -80,7 +94,7 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     return result
 
 
-def _build_response(start, finish, route, plan, idx, n_candidates, corridor, stop_cost):
+def _build_response(start, finish, route, plan, cheapest, idx, n_candidates, corridor, stop_cost, options):
     stops = []
     features = [
         {
@@ -110,7 +124,7 @@ def _build_response(start, finish, route, plan, idx, n_candidates, corridor, sto
         features.append(_point(info["lat"], info["lng"], {"kind": "fuel_stop", **info}))
 
     # Labels are "City, ST" or "lat,lng", both of which the API accepts back.
-    params = urlencode({"start": start.label, "finish": finish.label})
+    params = urlencode({"start": start.label, "finish": finish.label, **options})
     return {
         "start": {"label": start.label, "lat": start.lat, "lng": start.lng},
         "finish": {"label": finish.label, "lat": finish.lat, "lng": finish.lng},
@@ -123,6 +137,9 @@ def _build_response(start, finish, route, plan, idx, n_candidates, corridor, sto
             "fuel_stops": len(stops),
             "gallons_bought": round(plan.gallons_bought, 2),
             "total_fuel_cost": round(plan.total_cost, 2),
+            "avg_price_per_gallon": round(plan.total_cost / plan.gallons_bought, 3) if plan.stops else None,
+            "cheapest_possible_cost": round(cheapest.total_cost, 2),
+            "cheapest_possible_stops": len(cheapest.stops),
             "gallons_used_trip": round(plan.gallons_used, 2),
             "fuel_left_at_finish_miles": round(plan.end_fuel_miles, 1),
             "stations_in_corridor": n_candidates,

@@ -5,7 +5,7 @@ Two planners, both pure Python (no Django) so they are easy to unit test:
 greedy_fuel_plan  -- the classic greedy. At each station: if a cheaper station is
     within one tank, buy just enough to reach it; otherwise fill up and go to the
     cheapest station in range. Provably the cheapest plan, but on long routes it
-    makes many tiny top-ups (17 stops NYC -> LA, some of 1 gallon).
+    makes many tiny top-ups (15+ stops NYC -> LA, some of 1 gallon).
 
 plan_fuel_stops   -- what the API uses. Dynamic program that minimises
     fuel cost + stop_cost per stop. With stop_cost=0 it gives the same cost as the
@@ -15,6 +15,8 @@ plan_fuel_stops   -- what the API uses. Dynamic program that minimises
     the tank or buys just enough to reach the next stop. So the fuel on arrival at a
     stop is either 0 or (tank - distance from the previous stop), which keeps the
     state space small: O(n * k) states, k = stations within one tank.
+    tests/test_optimizer.py checks the result against an exact MILP solver that
+    knows nothing about this shortcut.
 
 In both, the destination acts as a station with price 0, so the truck never buys
 more fuel than it needs to arrive.
@@ -72,14 +74,20 @@ class FuelPlan:
 
 
 class NoFeasiblePlan(Exception):
-    """Two consecutive fuel options are further apart than one tank."""
+    """The truck cannot get across a stretch of the route on the fuel it can carry."""
 
-    def __init__(self, from_mile, to_mile, tank_range):
+    def __init__(self, from_mile, to_mile, tank_range, start_fuel=None, to_finish=False):
         self.from_mile, self.to_mile = from_mile, to_mile
-        super().__init__(
-            f"No fuel station between mile {from_mile:.0f} and mile {to_mile:.0f} "
-            f"({to_mile - from_mile:.0f} miles, more than the {tank_range:.0f}-mile range)."
-        )
+        gap = to_mile - from_mile
+        if start_fuel is not None and start_fuel < tank_range:
+            # The first leg fails because of the fuel at the start, not the tank size.
+            target = ("the finish is {gap:.0f} miles away and there is no fuel station on the route"
+                      if to_finish else "the first fuel station on the route is {gap:.0f} miles away")
+            message = f"The truck starts with {start_fuel:.0f} miles of fuel, but " + target.format(gap=gap) + "."
+        else:
+            message = (f"No fuel station between mile {from_mile:.0f} and mile {to_mile:.0f} "
+                       f"({gap:.0f} miles, more than the {tank_range:.0f}-mile range).")
+        super().__init__(message)
 
 
 def greedy_fuel_plan(stations, total_miles, tank_range=500.0, mpg=10.0, start_fuel_miles=None) -> FuelPlan:
@@ -98,7 +106,7 @@ def greedy_fuel_plan(stations, total_miles, tank_range=500.0, mpg=10.0, start_fu
 
     # Drive from the start to the first station (nothing can be bought before it).
     if nodes[0].mile > fuel + EPS:
-        raise NoFeasiblePlan(0.0, nodes[0].mile, tank_range)
+        raise NoFeasiblePlan(0.0, nodes[0].mile, tank_range, start_fuel=fuel, to_finish=len(nodes) == 1)
     fuel -= nodes[0].mile
     i = 0
 
@@ -138,7 +146,7 @@ def greedy_fuel_plan(stations, total_miles, tank_range=500.0, mpg=10.0, start_fu
 def _check_reachable(nodes, start_fuel, tank_range):
     """Raise NoFeasiblePlan at the first gap the truck cannot cross."""
     if nodes[0].mile > start_fuel + EPS:
-        raise NoFeasiblePlan(0.0, nodes[0].mile, tank_range)
+        raise NoFeasiblePlan(0.0, nodes[0].mile, tank_range, start_fuel=start_fuel, to_finish=len(nodes) == 1)
     for a, b in zip(nodes, nodes[1:]):
         if b.mile - a.mile > tank_range + EPS:
             raise NoFeasiblePlan(a.mile, b.mile, tank_range)

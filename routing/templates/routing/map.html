@@ -17,6 +17,18 @@
     .num { text-align: right; white-space: nowrap; }
     .total { font-size: 16px; font-weight: 600; margin: 6px 0 10px; }
     .error { color: #b00020; }
+    /* Map pins: A = start, B = finish, numbers = fuel stops in driving order. */
+    .pin { display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+           border-radius: 50%; border: 2px solid #fff; color: #fff; font: 700 12px system-ui, sans-serif;
+           box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+    .pin.start { background: #16a34a; }
+    .pin.finish { background: #dc2626; }
+    .pin.stop { background: #d97706; }
+    .legend { display: flex; gap: 12px; align-items: center; margin: 8px 0 2px; color: #4b5563; }
+    .legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .legend .pin { width: 18px; height: 18px; font-size: 10px; border-width: 1px; box-shadow: none; }
+    .place-label { font-weight: 600; }
+    .note { margin: -4px 0 10px; color: #4b5563; }
   </style>
 </head>
 <body>
@@ -24,19 +36,34 @@
 <div class="panel">
   {% if ok %}
     <h1>{{ plan.start.label }} → {{ plan.finish.label }}</h1>
+    <div class="legend">
+      <span><i class="pin start">A</i> Start</span>
+      <span><i class="pin finish">B</i> Finish</span>
+      <span><i class="pin stop">1</i> Fuel stop</span>
+    </div>
     <div>{{ plan.summary.distance_miles }} mi · {{ plan.summary.duration_hours }} h · {{ plan.summary.fuel_stops }} fuel stops</div>
-    <div class="total">Fuel cost: ${{ plan.summary.total_fuel_cost }} ({{ plan.summary.gallons_bought }} gal)</div>
+    <div class="total">Fuel cost: ${{ plan.summary.total_fuel_cost|floatformat:2 }} ({{ plan.summary.gallons_bought|floatformat:2 }} gal)</div>
+    {% if plan.summary.fuel_stops %}
+    <p class="note">
+      {% if plan.summary.cheapest_possible_stops == plan.summary.fuel_stops %}
+        This is the cheapest possible plan for this route.
+      {% else %}
+        Cheapest possible: ${{ plan.summary.cheapest_possible_cost|floatformat:2 }}, but with
+        {{ plan.summary.cheapest_possible_stops }} stops. <a href="{{ cheapest_url }}">Show it</a>
+      {% endif %}
+    </p>
+    {% endif %}
     <table>
       {% for s in plan.fuel_stops %}
       <tr>
         <td>{{ s.order }}. {{ s.name }}<br><small>{{ s.city }}, {{ s.state }} · mile {{ s.mile_marker }}</small></td>
-        <td class="num">${{ s.price_per_gallon }}/gal<br><small>{{ s.gallons }} gal = ${{ s.cost }}</small></td>
+        <td class="num">${{ s.price_per_gallon|floatformat:3 }}/gal<br><small>{{ s.gallons|floatformat:2 }} gal = ${{ s.cost|floatformat:2 }}</small></td>
       </tr>
       {% empty %}
       <tr><td>No fuel stop needed: the trip fits in the starting tank.</td></tr>
       {% endfor %}
     </table>
-    <p><small>Starts with {{ plan.summary.start_fuel_miles }} mi of fuel · {{ plan.summary.tank_range_miles }} mi range · {{ plan.summary.miles_per_gallon }} mpg</small></p>
+    <p><small>Starts with {{ plan.summary.start_fuel_miles|floatformat:"-1" }} mi of fuel · {{ plan.summary.tank_range_miles|floatformat:"-1" }} mi range · {{ plan.summary.miles_per_gallon|floatformat:"-1" }} mpg</small></p>
   {% else %}
     <h1>Could not plan this route</h1>
     <p class="error">{{ error }}</p>
@@ -55,20 +82,30 @@
     maxZoom: 18, attribution: "Tiles &copy; Esri"
   }).addTo(map);
 
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+  const pin = (kind, text, size) => L.divIcon({
+    className: "", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+    html: `<div class="pin ${kind}" style="width:${size}px;height:${size}px">${text}</div>`,
+  });
+
   if (plan.route) {
     const layer = L.geoJSON(plan.route, {
       style: { color: "#2563eb", weight: 4 },
       pointToLayer: (f, latlng) => {
         const p = f.properties;
         if (p.kind === "fuel_stop") {
-          return L.circleMarker(latlng, { radius: 8, color: "#b45309", fillColor: "#f59e0b", fillOpacity: .9 })
-            .bindPopup(`<b>${p.order}. ${p.name}</b><br>${p.address}<br>${p.city}, ${p.state}<br>` +
-                       `$${p.price_per_gallon}/gal · ${p.gallons} gal · <b>$${p.cost}</b><br>mile ${p.mile_marker}`);
+          return L.marker(latlng, { icon: pin("stop", p.order, 22) })
+            .bindPopup(`<b>${p.order}. ${esc(p.name)}</b><br>${esc(p.address)}<br>${esc(p.city)}, ${esc(p.state)}<br>` +
+                       `$${p.price_per_gallon.toFixed(3)}/gal · ${p.gallons.toFixed(2)} gal · <b>$${p.cost.toFixed(2)}</b><br>mile ${p.mile_marker}`);
         }
-        return L.marker(latlng).bindPopup(`<b>${p.kind === "start" ? "Start" : "Finish"}</b><br>${p.label}`);
+        // Start and finish: lettered pins with an always-visible name, drawn above the stops.
+        const isStart = p.kind === "start";
+        return L.marker(latlng, { icon: pin(isStart ? "start" : "finish", isStart ? "A" : "B", 28), zIndexOffset: 1000 })
+          .bindTooltip(`${isStart ? "Start" : "Finish"}: ${esc(p.label)}`,
+                       { permanent: true, direction: "top", offset: [0, -14], className: "place-label" });
       },
     }).addTo(map);
-    map.fitBounds(layer.getBounds(), { paddingTopLeft: [30, 30], paddingBottomRight: [360, 30] });
+    map.fitBounds(layer.getBounds(), { paddingTopLeft: [30, 50], paddingBottomRight: [360, 30] });
   }
 </script>
 </body>

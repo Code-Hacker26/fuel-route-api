@@ -70,10 +70,11 @@ class RouteMapView(APIView):
             {"label": label, "url": f"{reverse('route-map')}?{urlencode({**query, body['field']: label})}"}
             for label in body.get("suggestions") or [] if body.get("field")
         ]
+        cheapest_url = f"{reverse('route-map')}?{urlencode({**query, 'stop_cost_usd': 0})}"
         return render(
             request, "routing/map.html",
             {"plan": body, "ok": code == 200, "error": body.get("detail") or body.get("details"),
-             "fixes": fixes},
+             "fixes": fixes, "cheapest_url": cheapest_url},
             status=code,
         )
 
