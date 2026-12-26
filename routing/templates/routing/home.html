@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuel Route API</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 640px; margin: 48px auto; padding: 0 16px; color: #1f2937; }
+  h1 { font-size: 24px; margin-bottom: 4px; }
+  p.sub { color: #6b7280; margin-top: 0; }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 24px 0; }
+  label { font-size: 13px; color: #374151; display: grid; gap: 4px; }
+  input { font: inherit; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; }
+  button { grid-column: 1 / -1; font: inherit; padding: 10px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
+  code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; }
+  ul { padding-left: 18px; }
+</style>
+</head>
+<body>
+  <h1>Fuel Route API</h1>
+  <p class="sub">Cheapest fuel stops between two places in the USA: 500-mile range, 10 mpg.</p>
+
+  <form action="{% url 'route-map' %}" method="get">
+    <label>Start <input name="start" value="New York, NY" required></label>
+    <label>Finish <input name="finish" value="Los Angeles, CA" required></label>
+    <label>Fuel at start (miles) <input name="start_fuel_miles" type="number" min="0" max="500" placeholder="500 (full tank)"></label>
+    <label>Cost per extra stop ($) <input name="stop_cost_usd" type="number" min="0" max="500" step="any" placeholder="10"></label>
+    <button type="submit">Show route and fuel stops</button>
+  </form>
+
+  <h2 style="font-size:17px">API</h2>
+  <ul>
+    <li><code>POST /api/v1/route/</code> with JSON <code>{"start": "Chicago, IL", "finish": "Houston, TX"}</code></li>
+    <li><a href="{% url 'route' %}?start=Dallas, TX&amp;finish=Denver, CO">GET /api/v1/route/?start=...&amp;finish=...</a> (same, as query params)</li>
+    <li><a href="{% url 'health' %}">GET /api/v1/health/</a></li>
+  </ul>
+  <p>Places can be <code>"City, ST"</code>, <code>"City, State"</code> or <code>"lat,lng"</code>. See the README for details.</p>
+</body>
+</html>

@@ -66,7 +66,9 @@ class RouteApiTests(TestCase):
     def test_get_and_map(self):
         resp = self.client.get("/api/v1/route/", {"start": "39.0,-104.0", "finish": "39.0,-91.0"})
         self.assertEqual(resp.status_code, 200)
-        page = self.client.get("/api/v1/route/map/", {"start": "39.0,-104.0", "finish": "39.0,-91.0"})
+        # Blank optional fields (as an empty HTML form sends them) are ignored.
+        page = self.client.get("/api/v1/route/map/", {"start": "39.0,-104.0", "finish": "39.0,-91.0",
+                                                      "start_fuel_miles": "", "stop_cost_usd": ""})
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "leaflet")
 
@@ -88,3 +90,10 @@ class RouteApiTests(TestCase):
         with mock.patch.object(FakeProvider, "route", side_effect=RoutingError("down")):
             resp = self.post()
         self.assertEqual(resp.status_code, 502)
+
+
+class HomePageTests(TestCase):
+    def test_home_page_has_route_form(self):
+        res = self.client.get("/")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'action="/api/v1/route/map/"')

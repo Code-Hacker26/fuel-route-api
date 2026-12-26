@@ -22,6 +22,8 @@ python manage.py runserver
 
 Or with Docker: `docker compose up --build` (API on http://localhost:8000).
 
+Open http://localhost:8000/ for a small form that shows the route and fuel stops on a map.
+
 Run the tests: `python manage.py test tests`
 
 ## API

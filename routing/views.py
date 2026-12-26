@@ -11,6 +11,11 @@ from .services.providers import RoutingError
 from .services.station_index import get_station_index
 
 
+def _query(request):
+    """Query params as a dict, ignoring blank values (e.g. empty form fields)."""
+    return {k: v for k, v in request.query_params.dict().items() if v.strip()}
+
+
 def _run(data):
     """Validate input and plan the route. Returns (body, http_status)."""
     serializer = RouteRequestSerializer(data=data)
@@ -46,7 +51,7 @@ class RouteView(APIView):
         return Response(body, status=code)
 
     def get(self, request):
-        body, code = _run(request.query_params.dict())
+        body, code = _run(_query(request))
         return Response(body, status=code)
 
 
@@ -54,7 +59,7 @@ class RouteMapView(APIView):
     """HTML map (Leaflet) of the same plan. Uses the cached result when available."""
 
     def get(self, request):
-        body, code = _run(request.query_params.dict())
+        body, code = _run(_query(request))
         return render(
             request, "routing/map.html",
             {"plan": body, "ok": code == 200, "error": body.get("detail") or body.get("details")},
@@ -65,3 +70,8 @@ class RouteMapView(APIView):
 class HealthView(APIView):
     def get(self, request):
         return Response({"status": "ok", "stations_loaded": len(get_station_index())})
+
+
+def home(request):
+    """Start page: a form that opens the route map, plus links to the API."""
+    return render(request, "routing/home.html")
