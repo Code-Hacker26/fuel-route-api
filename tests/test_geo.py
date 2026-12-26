@@ -3,7 +3,7 @@ from django.test import SimpleTestCase
 
 from routing.services import geocoder
 from routing.services.corridor import densify, stations_along_route
-from routing.services.geo import haversine_miles, to_unit_xyz
+from routing.services.geo import decode_polyline, haversine_miles, to_unit_xyz
 from stations.management.commands.build_places import clean_name
 
 # Approximate downtown coordinates of well-known cities, from general knowledge.
@@ -90,6 +90,19 @@ class GeocoderTests(SimpleTestCase):
         self.assertIn("Macon", clean_name("Macon-Bibb County"))
         self.assertIn("Ventura", clean_name("San Buenaventura (Ventura) city"))
         self.assertEqual(list(clean_name("Winston-Salem city")), ["Winston-Salem"])  # a real hyphen stays
+
+
+class PolylineTests(SimpleTestCase):
+    def test_googles_example(self):
+        # The example from Google's "Encoded Polyline Algorithm Format" page (5 decimals).
+        points = decode_polyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@", precision=5)
+        self.assertEqual(points.tolist(), [[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]])
+
+    def test_empty_and_cut_off_text(self):
+        self.assertEqual(decode_polyline("").shape, (0, 2))
+        for cut_off in ("_p~iF", "_p~iF~ps|U_ulL", "_p~iF~ps|"):   # half a point, a number missing, mid-number
+            with self.assertRaises(ValueError):
+                decode_polyline(cut_off)
 
 
 class CorridorTests(SimpleTestCase):

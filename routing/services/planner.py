@@ -181,7 +181,7 @@ def _route_features(start, finish, route):
         {
             "type": "Feature",
             "geometry": {"type": "LineString",
-                         "coordinates": [[round(lng, 5), round(lat, 5)] for lat, lng in downsample(route.coords)]},
+                         "coordinates": [[round(lng, 5), round(lat, 5)] for lat, lng in downsample(route.coords).tolist()]},
             "properties": {"kind": "route", "distance_miles": round(route.distance_miles, 1)},
         },
         _point(start.lat, start.lng, {"kind": "start", "label": start.label}),

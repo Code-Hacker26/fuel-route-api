@@ -188,28 +188,28 @@ def plan_fuel_stops(stations, total_miles, tank_range=500.0, mpg=10.0, start_fue
     # best[k][g] = (cost so far, back-pointer) for arriving at stop k with g miles of fuel.
     # back-pointer = (previous stop index or -1 for the start, its g, miles bought there)
     best = [dict() for _ in range(n)]
-
-    def offer(k, g, cost, back):
-        cur = best[k].get(g)
-        if cur is None or cost < cur[0] - EPS:
-            best[k][g] = (cost, back)
+    miles = [node.mile for node in nodes]
 
     # Start: the truck holds f0 miles of fuel; it reaches stop k with f0 - mile_k.
     for k in range(n):
-        if nodes[k].mile > f0 + EPS:
+        if miles[k] > f0 + EPS:
             break
-        offer(k, f0 - nodes[k].mile, 0.0, (-1, None, 0.0))
+        best[k][f0 - miles[k]] = (0.0, (-1, None, 0.0))
 
+    # The two inner loops run ~10k times on a coast-to-coast route, so they use
+    # local names and no function calls.
     for i in range(n - 1):
         if not best[i]:
             continue
-        here = nodes[i]
-        ppm = here.price / mpg  # USD per mile of fuel
+        here_mile = miles[i]
+        ppm = nodes[i].price / mpg  # USD per mile of fuel
         items = sorted(best[i].items())  # by arrival fuel g
         gs = [g for g, _ in items]
         # Fill up at i: arrival fuel g that minimises cost + (U - g) * ppm.
         fill_g, (fill_cost0, _) = min(items, key=lambda it: it[1][0] + (U - it[0]) * ppm)
-        fill_cost = fill_cost0 + (U - fill_g) * ppm
+        fill_total = fill_cost0 + (U - fill_g) * ppm + stop_cost
+        fill_back = (i, fill_g, U - fill_g)
+        can_fill = U - fill_g > EPS
         # Just enough to reach k: for g <= d, minimise cost - g * ppm (prefix minimum).
         pref, run = [], None
         for g, (c, _) in items:
@@ -219,17 +219,23 @@ def plan_fuel_stops(stations, total_miles, tank_range=500.0, mpg=10.0, start_fue
             pref.append(run)
 
         for k in range(i + 1, n):
-            d = nodes[k].mile - here.mile
+            d = miles[k] - here_mile
             if d > U + EPS:
                 break
-            if k != dest and U - fill_g > EPS:
-                offer(k, U - d, fill_cost + stop_cost, (i, fill_g, U - fill_g))
+            at_k = best[k]
+            if can_fill and k != dest:
+                cur = at_k.get(U - d)
+                if cur is None or fill_total < cur[0] - EPS:
+                    at_k[U - d] = (fill_total, fill_back)
             j = bisect_right(gs, d + EPS) - 1
             if j >= 0:
                 v, g = pref[j]
                 buy = d - g
                 if buy > EPS:
-                    offer(k, 0.0, v + d * ppm + stop_cost, (i, g, buy))
+                    cost = v + d * ppm + stop_cost
+                    cur = at_k.get(0.0)
+                    if cur is None or cost < cur[0] - EPS:
+                        at_k[0.0] = (cost, (i, g, buy))
 
     if not best[dest]:
         raise NoFeasiblePlan(0.0, total_miles, U)

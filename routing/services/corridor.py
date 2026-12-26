@@ -80,7 +80,9 @@ def stations_along_route(route: RouteLine, st_lat, st_lng, st_xyz, corridor_mile
         empty = np.empty(0)
         return CorridorMatch(candidates, empty, empty)
 
-    tree = cKDTree(to_unit_xyz(route.lat, route.lng))
+    # The tree is built for one request and queried once, so build it the quick way
+    # (split at the midpoint, bigger leaves). The nearest points found are the same.
+    tree = cKDTree(to_unit_xyz(route.lat, route.lng), leafsize=32, balanced_tree=False, compact_nodes=False)
     chord, nearest = tree.query(st_xyz[candidates], distance_upper_bound=float(miles_to_chord(corridor_miles)))
     hit = np.isfinite(chord)
     return CorridorMatch(

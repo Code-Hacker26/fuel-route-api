@@ -8,6 +8,7 @@ ORS: OpenRouteService "driving-hgv" (heavy goods vehicle) profile, which suits a
 import logging
 from dataclasses import dataclass
 
+import numpy as np
 import requests
 from django.conf import settings
 
@@ -37,10 +38,13 @@ MAX_SNAP_MILES = 15.0
 
 @dataclass
 class Route:
-    coords: list            # [(lat, lng), ...]
+    coords: np.ndarray      # shape (n, 2): lat, lng
     distance_miles: float
     duration_seconds: float
     provider: str
+
+    def __post_init__(self):
+        self.coords = np.asarray(self.coords, dtype=float).reshape(-1, 2)
 
 
 class OSRMProvider:
@@ -74,7 +78,7 @@ class OSRMProvider:
             r = data["routes"][0]
             coords = decode_polyline(r["geometry"], precision=6)
             return Route(coords, r["distance"] / METERS_PER_MILE, r["duration"], self.name)
-        except (KeyError, TypeError, IndexError, AttributeError) as exc:
+        except (KeyError, TypeError, IndexError, AttributeError, ValueError) as exc:
             raise RoutingError(f"Unexpected OSRM response: {exc.__class__.__name__}")
 
 

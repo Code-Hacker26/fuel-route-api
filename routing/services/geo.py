@@ -29,35 +29,35 @@ def chord_to_miles(chord):
 
 
 def decode_polyline(encoded, precision=6):
-    """Decode a Google-style encoded polyline (OSRM 'polyline6') into [(lat, lng), ...]."""
-    coords, index, lat, lng = [], 0, 0, 0
-    factor = 10 ** precision
-    length = len(encoded)
-    while index < length:
-        for is_lng in (False, True):
-            shift = result = 0
-            while True:
-                b = ord(encoded[index]) - 63
-                index += 1
-                result |= (b & 0x1F) << shift
-                shift += 5
-                if b < 0x20:
-                    break
-            delta = ~(result >> 1) if result & 1 else result >> 1
-            if is_lng:
-                lng += delta
-            else:
-                lat += delta
-        coords.append((lat / factor, lng / factor))
-    return coords
+    """Decode a Google-style encoded polyline (OSRM 'polyline6') into an (n, 2) array of lat, lng.
+
+    Each number is a run of 5-bit chunks (a chunk below 0x20 ends the run), zig-zag
+    encoded, and each point is a difference from the previous one. Done with array
+    operations: a coast-to-coast route has ~35k points, and a Python loop over the
+    characters took longer than the rest of the request together.
+    """
+    b = np.frombuffer(encoded.encode("ascii"), dtype=np.uint8).astype(np.int64) - 63
+    if len(b) == 0:
+        return np.empty((0, 2))
+    ends = np.flatnonzero(b < 0x20)                       # last chunk of each number
+    if len(ends) == 0 or ends[-1] != len(b) - 1 or len(ends) % 2:
+        raise ValueError("truncated polyline")
+    starts = np.concatenate(([0], ends[:-1] + 1))
+    place = np.arange(len(b)) - np.repeat(starts, ends - starts + 1)  # chunk number inside its run
+    if place.max() > 11:
+        raise ValueError("bad polyline")
+    values = np.add.reduceat((b & 0x1F) << (5 * place), starts)
+    deltas = (values >> 1) ^ -(values & 1)                # undo zig-zag
+    return np.cumsum(deltas.reshape(-1, 2), axis=0) / 10 ** precision
 
 
 def downsample(coords, max_points=1500):
     """Keep every k-th point (plus the last) so the returned GeoJSON stays small."""
+    coords = np.asarray(coords, dtype=float)
     if len(coords) <= max_points:
-        return list(coords)
+        return coords
     step = -(-len(coords) // max_points)
-    out = list(coords[::step])
-    if out[-1] != coords[-1]:
-        out.append(coords[-1])
-    return out
+    picked = coords[::step]
+    if not np.array_equal(picked[-1], coords[-1]):
+        picked = np.vstack((picked, coords[-1:]))
+    return picked

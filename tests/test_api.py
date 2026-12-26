@@ -313,6 +313,8 @@ class OsrmProviderTests(SimpleTestCase):
             self.route(200, ValueError("not json"))
         with self.assertRaisesMessage(RoutingError, "Unexpected OSRM response"):
             self.route(200, {"code": "Ok", "routes": [{"distance": 1}]})
+        with self.assertRaisesMessage(RoutingError, "Unexpected OSRM response"):   # route line cut off
+            self.route(200, {"code": "Ok", "routes": [{"geometry": "_p~iF", "distance": 1, "duration": 1}]})
 
 
 class HomePageTests(TestCase):
