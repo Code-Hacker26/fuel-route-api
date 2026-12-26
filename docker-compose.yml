@@ -7,4 +7,10 @@ services:
       - path: .env
         required: false
     environment:
-      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,0.0.0.0"
+      # Any host name, so the demo also answers on a VM or LAN address.
+      DJANGO_ALLOWED_HOSTS: "*"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

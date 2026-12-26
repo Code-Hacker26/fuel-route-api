@@ -74,15 +74,21 @@ same plan (same options), served from the cache, so it costs no extra routing ca
 `cheapest_possible_cost` / `cheapest_possible_stops` show the absolute cheapest plan
 next to the chosen one (see "Choosing the stops").
 
-Errors, all as JSON with an `error` code and a readable `detail`:
+Every error is JSON with an `error` code and a readable `detail`:
 
 | Status | `error` | When |
 |---|---|---|
-| 400 | `invalid_request`, `location_not_found` | Bad input, or a place that is not in the USA / not found |
+| 400 | `invalid_request` | A missing or badly typed field (`fields` lists them) |
+| 400 | `location_not_found` | A place that is not found, or coordinates outside the USA |
+| 400 | `parse_error` | The body is not valid JSON |
 | 422 | `no_feasible_plan` | A stretch longer than 500 miles without a station, or not enough starting fuel to reach the first one |
-| 422 | `no_route` | No road between the two places (e.g. Honolulu to Los Angeles) |
+| 422 | `no_route` | No road between the two places (Honolulu to Los Angeles), or a point more than 15 miles from any road |
 | 502 | `routing_failed` | The routing service is down, busy or answered badly |
 | 503 | `stations_not_loaded` | `load_stations` has not been run |
+
+Wrong method, wrong content type and unexpected failures use the same shape
+(`method_not_allowed`, `unsupported_media_type`, `server_error`). URLs work with or
+without the trailing slash.
 
 An unknown place comes with suggestions: close spellings in the same state first, then the same name
 in other states, biggest first:
@@ -133,7 +139,7 @@ planner adds `stop_cost_usd` (default $10) per stop when choosing:
 | Route | stop_cost 0 | stop_cost 10 (default) |
 |---|---|---|
 | New York, NY → Los Angeles, CA | 15 stops, $698.63 | 6 stops, $705.66 |
-| Seattle, WA → Miami, FL | 17 stops, $838.74 | 7 stops, $846.67 |
+| Seattle, WA → Miami, FL | 17 stops, $838.73 | 7 stops, $846.65 |
 | Chicago, IL → Houston, TX | 5 stops, $167.83 | 2 stops, $168.68 |
 
 `total_fuel_cost` is always the real money spent on fuel; the stop cost only
@@ -169,15 +175,25 @@ making fewer stops is visible: 1% or less on the routes above. Send
   the name spelled slightly differently, prices usually a few cents apart). The
   lowest price is used.
 - Station position: the CSV has no coordinates, so each station is placed at its
-  city's Census coordinates. 96.9% of the 6,626 US stations are placed (207 small
-  unincorporated places are not in the gazetteer and are skipped; the 620 Canadian
-  rows are ignored).
+  city's Census coordinates. 97.3% of the 6,626 US stations are placed (177 are in
+  small unincorporated places that are not in the gazetteer and are skipped; the
+  620 Canadian rows are ignored).
+- Place names: Census names are reduced to everyday ones ("Nashville-Davidson
+  metropolitan government (balance)" is found as Nashville), and six cities whose
+  Census centre point is far from downtown are corrected by hand (San Francisco's
+  is 34 miles out in the Pacific). A test checks 46 well-known cities.
 - "Near the route" = within 10 miles of it.
 - OSRM's public server uses a car profile. Set `ROUTING_PROVIDER=ors` and
   `ORS_API_KEY` to use OpenRouteService's heavy-goods-vehicle profile instead.
 
 ## Limitations / next steps
 
+- US stations only. If the route cuts through Canada (northern Maine to the
+  Midwest, anything to Alaska), the Canadian stretch has no stations and the API
+  reports the gap instead of a plan.
+- Coordinates given as `lat,lng` must be inside a bounding box and within 50 miles
+  of a US place. That rejects the sea and most of Canada and Mexico, but not towns
+  right across the border.
 - City-level station coordinates: a station in a big city can be a few miles from
   where the pin is. Geocoding the exit text ("I-44, EXIT 283") would fix it.
 - The OSRM demo server has no SLA; in production I'd self-host OSRM with US data.
@@ -186,9 +202,9 @@ making fewer stops is visible: 1% or less on the routes above. Send
   mostly reflects the city-level coordinates.
 - No safety reserve: the cheapest plan reaches some stops with an empty tank. A
   reserve would be a small change (plan with range minus reserve).
-- In-memory cache per process, so the Docker image runs one gunicorn process with
-  threads; Redis for several workers. PostGIS if the station
-  list grows a lot.
+- In-memory cache and station arrays per process, so the Docker image runs one
+  gunicorn process with threads, and the server needs a restart after
+  `load_stations`. Redis for several workers; PostGIS if the station list grows a lot.
 
 ## Layout
 
