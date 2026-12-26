@@ -23,7 +23,7 @@ from django.conf import settings  # noqa: E402
 
 from routing.services import geocoder, planner, providers  # noqa: E402
 from routing.services.corridor import densify, stations_along_route  # noqa: E402
-from routing.services.geo import decode_polyline  # noqa: E402
+from routing.services.geo import decode_polyline, simplify_line  # noqa: E402
 from routing.services.optimizer import StationOnRoute, plan_fuel_stops  # noqa: E402
 from routing.services.station_index import get_station_index  # noqa: E402
 
@@ -53,12 +53,15 @@ def main():
     # The one routing call. Keep the encoded line it returns, to time the decoding alone.
     encoded = []
     with mock.patch.object(providers, "decode_polyline",
-                           side_effect=lambda text, precision=6: encoded.append(text) or decode_polyline(text, precision)):
+                           side_effect=lambda text, precision: encoded.append((text, precision)) or decode_polyline(text, precision)):
         call_ms, route = timed(lambda: providers.get_provider().route(start, finish), repeats=1)
     if encoded:
-        ms, _ = timed(lambda: decode_polyline(encoded[0]))
+        ms, _ = timed(lambda: decode_polyline(*encoded[0]))
         rows.append((f"decode the route line ({len(route.coords):,} points)", ms))
         call_ms -= ms
+
+    ms, route.outline = timed(lambda: simplify_line(route.coords, planner._line_tolerance(route)))
+    rows.append((f"thin the line for the map ({len(route.outline):,} points kept)", ms))
 
     total = round(route.distance_miles, 1)
     ms, line = timed(lambda: densify(route.coords, total_miles=total))

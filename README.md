@@ -177,6 +177,31 @@ making fewer stops is visible: 1% or less on the routes above. Send
   500 random routes with `stop_cost=0`. Every plan is also "driven" in the tests to
   check it never runs dry and never overfills.
 
+**Why not Dijkstra?** The plan is a shortest path through states (stop, fuel on
+arrival), so a graph search finds it too. `python scripts/compare_planners.py`
+solves real routes five ways. New York to Los Angeles, 449 stations:
+
+| Method | Time | Result |
+|---|---|---|
+| This planner (one pass in route order) | 10 ms | optimum |
+| Dijkstra over the same states | 450 ms | same optimum |
+| A* (Dijkstra plus a lower bound) | 520 ms | same optimum |
+| Classic greedy (cannot count a cost per stop) | 0.3 ms | same cost, 17 stops instead of 15 |
+| Exact solver (MILP) | 0.6 to 2 s | same optimum |
+
+The stations already lie in order along the road, so one pass in that order is
+enough. Dijkstra has to find its order with a priority queue and handles each of
+11,000 states on its own. The greedy is the fastest, but with equal prices it stops
+more often than it needs to.
+
+**The line on the map** (`simplify_line` in `routing/services/geo.py`). The full
+route line is too big to send (35k points coast to coast). Taking every 24th point
+strayed up to 2 km from the road on bends, so the line is thinned with
+Douglas-Peucker instead: a point is dropped only if it lies within a tolerance of
+the line between the points kept around it. The tolerance is 15 m on a short trip
+and up to 100 m coast to coast, which leaves about 2,000 points coast to coast and
+a few hundred on shorter trips.
+
 ## Where the time goes
 
 `python scripts/time_stages.py` times each step of a first request. New York to
@@ -185,21 +210,26 @@ Los Angeles (2,810 miles), on a small cloud VM:
 | Step | Time |
 |---|---|
 | Routing call (network + OSRM) | 25 to 400 ms |
-| Decode the route line (35k points) | 6 ms |
+| Decode the route line (35k points) | 5 ms |
+| Thin the line for the map | 5 ms |
 | Densify, mile markers | 5 ms |
 | Stations near the route | 7 ms |
 | Fuel plan, and the cheapest possible plan | 20 ms |
 | Build the answer, JSON, gzip | 5 ms |
-| **This code, total** | **~45 ms** |
+| **This code, total** | **~47 ms** |
 
 The routing call is the part this code does not control: ~25 ms for a short route
-on an open connection, ~100 ms coast to coast, ~130 ms more when a new connection
-has to be set up, and more when the public server is busy. A repeat request skips
-all of it (~5 ms).
+on an open connection, ~85 ms coast to coast, ~130 ms more when a new connection
+has to be set up (the server closes idle ones after about a minute), and more when
+the public server is busy. A repeat request skips all of it (~5 ms).
 
-Profiling paid off once already. Decoding the route line in a Python loop took
-37 ms, more than every other step together. It is now done with array operations,
-and the answers are byte-for-byte the same on 84 recorded requests.
+Two things came out of profiling:
+
+- Decoding the route line in a Python loop took 37 ms, more than every other step
+  together. With array operations it takes 5 ms.
+- The route line is requested with 5 decimals (about 1 m) instead of 6. That makes
+  the routing call ~20 ms faster coast to coast, and on 84 recorded requests every
+  plan kept the same stations and the same cost.
 
 ## Assumptions
 
@@ -267,5 +297,6 @@ tests/                      optimizer, geometry, API (routing mocked)
 data/                       fuel price CSV, us_places.csv (from Census gazetteer 2025)
 scripts/check_real_routes.py  planner vs exact solver on 11 real routes
 scripts/time_stages.py        time of each step of a request
+scripts/compare_planners.py   the planner against Dijkstra, A*, greedy and the exact solver
 postman_collection.json     ready-made requests
 ```
