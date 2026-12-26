@@ -10,8 +10,8 @@ from .serializers import RouteRequestSerializer
 from .services.geocoder import STATE_CODES, STATE_NAMES, GeocodingError, cities_in_state
 from .services.optimizer import NoFeasiblePlan
 from .services.planner import plan_route
-from .services.providers import RoutingError
-from .services.station_index import get_station_index
+from .services.providers import NoRouteError, RoutingError
+from .services.station_index import StationsNotLoaded, get_station_index
 
 
 def _query(request):
@@ -39,6 +39,10 @@ def _run(data):
     except NoFeasiblePlan as exc:
         return {"error": "no_feasible_plan", "detail": str(exc),
                 "gap": {"from_mile": round(exc.from_mile, 1), "to_mile": round(exc.to_mile, 1)}}, 422
+    except StationsNotLoaded as exc:
+        return {"error": "stations_not_loaded", "detail": str(exc)}, status.HTTP_503_SERVICE_UNAVAILABLE
+    except NoRouteError as exc:
+        return {"error": "no_route", "detail": str(exc)}, 422
     except RoutingError as exc:
         return {"error": "routing_failed", "detail": str(exc)}, status.HTTP_502_BAD_GATEWAY
 
@@ -94,8 +98,14 @@ class PlacesView(APIView):
 
 
 class HealthView(APIView):
+    """200 when the stations are loaded, 503 when the table is empty."""
+
     def get(self, request):
-        return Response({"status": "ok", "stations_loaded": len(get_station_index())})
+        loaded = len(get_station_index())
+        if not loaded:
+            return Response({"status": "no_stations", "stations_loaded": 0,
+                             "detail": str(StationsNotLoaded())}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({"status": "ok", "stations_loaded": loaded})
 
 
 # States for the form's dropdowns. Hawaii is left out: no road route to the mainland.

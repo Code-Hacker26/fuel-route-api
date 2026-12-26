@@ -13,7 +13,7 @@ from .corridor import densify, stations_along_route
 from .geo import downsample
 from .optimizer import StationOnRoute, plan_fuel_stops
 from .providers import get_provider
-from .station_index import get_station_index
+from .station_index import StationsNotLoaded, get_station_index
 
 
 def _cache_key(start, finish, *params):
@@ -25,7 +25,10 @@ def _cache_key(start, finish, *params):
 
 
 def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=None, stop_cost_usd=None):
-    """Return the API response dict. Raises GeocodingError, RoutingError, NoFeasiblePlan."""
+    """Return the API response dict.
+
+    Raises GeocodingError, StationsNotLoaded, RoutingError (NoRouteError), NoFeasiblePlan.
+    """
     t0 = time.perf_counter()
     cfg = settings.FUEL_ROUTE
     tank = cfg["TANK_RANGE_MILES"]
@@ -44,6 +47,10 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     except geocoder.GeocodingError as exc:
         exc.field = "finish"
         raise
+
+    idx = get_station_index()
+    if len(idx) == 0:
+        raise StationsNotLoaded()  # before spending a routing call
 
     key = _cache_key(start, finish, start_fuel, corridor, stop_cost)
     cached = cache.get(key)
@@ -64,7 +71,6 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     t_route = time.perf_counter()
 
     line = densify(route.coords, total_miles=route.distance_miles)
-    idx = get_station_index()
     match = stations_along_route(line, idx.lat, idx.lng, idx.xyz, corridor)
     candidates = [
         StationOnRoute(ref=(int(i), float(off)), mile=float(mile), price=float(idx.price[i]))
@@ -75,6 +81,8 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     # so the price of making fewer stops is visible. A few milliseconds.
     cheapest = plan if stop_cost == 0 else plan_fuel_stops(
         candidates, route.distance_miles, tank, mpg, start_fuel, stop_cost=0.0)
+    if plan.total_cost - cheapest.total_cost < 0.005:   # same money: the chosen plan is the cheapest
+        cheapest = plan
 
     # Options that differ from the defaults, so map_url shows this same plan.
     options = {}

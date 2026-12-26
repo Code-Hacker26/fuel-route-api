@@ -22,7 +22,14 @@ _session.headers["User-Agent"] = "fuel-route-api/1.0 (take-home demo)"
 
 
 class RoutingError(Exception):
-    """The routing provider failed or found no route."""
+    """The routing provider failed (network, HTTP error, bad response)."""
+
+
+class NoRouteError(RoutingError):
+    """The provider answered: there is no drivable route between the two points."""
+
+
+NO_ROUTE_MESSAGE = "No road route between these two places."
 
 
 @dataclass
@@ -48,12 +55,20 @@ class OSRMProvider:
         # Full road geometry (the "simplified" overview has ~50 points coast to coast,
         # too coarse to match stations). polyline6 is ~5x smaller than GeoJSON.
         params = {"overview": "full", "geometries": "polyline6", "alternatives": "false", "steps": "false"}
-        data = _get_json("GET", url, self.timeout, params=params)
-        if data.get("code") != "Ok" or not data.get("routes"):
-            raise RoutingError(f"OSRM found no route: {data.get('message') or data.get('code')}")
-        r = data["routes"][0]
-        coords = decode_polyline(r["geometry"], precision=6)
-        return Route(coords, r["distance"] / METERS_PER_MILE, r["duration"], self.name)
+        status, data = _request_json("GET", url, self.timeout, params=params)
+        code = data.get("code")
+        # OSRM reports "no route" as HTTP 400 with a code in the JSON body
+        # (e.g. Honolulu to Los Angeles, or a point with no road nearby).
+        if code in ("NoRoute", "NoSegment"):
+            raise NoRouteError(NO_ROUTE_MESSAGE)
+        if status >= 400 or code != "Ok" or not data.get("routes"):
+            raise RoutingError(_http_problem(status) if status >= 400 else f"OSRM answered: {code}")
+        try:
+            r = data["routes"][0]
+            coords = decode_polyline(r["geometry"], precision=6)
+            return Route(coords, r["distance"] / METERS_PER_MILE, r["duration"], self.name)
+        except (KeyError, TypeError, IndexError) as exc:
+            raise RoutingError(f"Unexpected OSRM response: {exc.__class__.__name__}")
 
 
 class ORSProvider:
@@ -68,30 +83,44 @@ class ORSProvider:
 
     def route(self, start, finish) -> Route:
         body = {"coordinates": [[start.lng, start.lat], [finish.lng, finish.lat]], "instructions": False}
-        data = _get_json(
+        status, data = _request_json(
             "POST", self.url, self.timeout, json=body, headers={"Authorization": self.api_key}
         )
+        if status == 404:  # ORS: no route found / no road near one of the points
+            raise NoRouteError(NO_ROUTE_MESSAGE)
+        if status >= 400:
+            raise RoutingError(_http_problem(status))
         try:
             feature = data["features"][0]
             summary = feature["properties"]["summary"]
             coords = [(lat, lng) for lng, lat in feature["geometry"]["coordinates"]]
-        except (KeyError, IndexError) as exc:
-            raise RoutingError(f"Unexpected ORS response: {exc}")
-        return Route(coords, summary["distance"] / METERS_PER_MILE, summary["duration"], self.name)
+            return Route(coords, summary["distance"] / METERS_PER_MILE, summary["duration"], self.name)
+        except (KeyError, TypeError, IndexError, ValueError) as exc:
+            raise RoutingError(f"Unexpected ORS response: {exc.__class__.__name__}")
 
 
-def _get_json(method, url, timeout, **kwargs):
+def _request_json(method, url, timeout, **kwargs):
+    """One HTTP call. Returns (status, body as a dict); the body is {} if it is not JSON."""
     try:
         resp = _session.request(method, url, timeout=timeout, **kwargs)
     except requests.RequestException as exc:
         log.warning("routing request failed: %s", exc)
         raise RoutingError(f"Routing service unreachable: {exc.__class__.__name__}")
-    if resp.status_code >= 400:
-        raise RoutingError(f"Routing service returned HTTP {resp.status_code}")
     try:
-        return resp.json()
+        data = resp.json()
     except ValueError:
-        raise RoutingError("Routing service returned invalid JSON")
+        data = None
+    if not isinstance(data, dict):
+        if resp.status_code < 400:
+            raise RoutingError("Routing service returned invalid JSON")
+        data = {}
+    return resp.status_code, data
+
+
+def _http_problem(status):
+    if status == 429:
+        return "Routing service is busy (HTTP 429). Try again in a moment."
+    return f"Routing service returned HTTP {status}"
 
 
 def get_provider():

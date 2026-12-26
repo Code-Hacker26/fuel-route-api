@@ -1,10 +1,11 @@
 from unittest import mock
 
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient
 
-from routing.services.providers import Route, RoutingError
+from routing.services.geocoder import Location
+from routing.services.providers import NoRouteError, OSRMProvider, Route, RoutingError
 from routing.services.station_index import reset_station_index
 from stations.models import TruckStop
 
@@ -120,16 +121,87 @@ class RouteApiTests(TestCase):
         self.assertEqual(self.client.get("/api/v1/places/", {"state": "ZZ"}).status_code, 400)
 
     def test_unreachable_gap(self):
-        TruckStop.objects.all().delete()
+        TruckStop.objects.filter(opis_id__in=[2, 3]).delete()   # only the stop at mile ~160 is left
         reset_station_index()
         resp = self.post()
         self.assertEqual(resp.status_code, 422)
         self.assertEqual(resp.json()["error"], "no_feasible_plan")
 
+    def test_stations_not_loaded(self):
+        TruckStop.objects.all().delete()
+        reset_station_index()
+        resp = self.post()
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.json()["error"], "stations_not_loaded")
+        self.assertIn("load_stations", resp.json()["detail"])
+        self.assertEqual(FakeProvider.calls, 0)                 # no routing call wasted
+        self.assertEqual(self.client.get("/api/v1/health/").status_code, 503)
+
     def test_provider_failure(self):
         with mock.patch.object(FakeProvider, "route", side_effect=RoutingError("down")):
             resp = self.post()
         self.assertEqual(resp.status_code, 502)
+
+    def test_no_road_route(self):
+        with mock.patch.object(FakeProvider, "route", side_effect=NoRouteError("No road route")):
+            resp = self.post()
+        self.assertEqual(resp.status_code, 422)
+        self.assertEqual(resp.json()["error"], "no_route")
+
+    def test_place_text_too_long(self):
+        resp = self.post(start="A" * 300 + ", TX")
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.json()["error"], "invalid_request")
+
+    def test_large_response_is_gzipped(self):
+        resp = self.client.get("/api/v1/route/", {"start": "39.0,-104.0", "finish": "39.0,-91.0"},
+                               HTTP_ACCEPT_ENCODING="gzip")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get("Content-Encoding"), "gzip")
+
+
+class FakeHttp:
+    def __init__(self, status_code, body):
+        self.status_code, self._body = status_code, body
+
+    def json(self):
+        if isinstance(self._body, Exception):
+            raise self._body
+        return self._body
+
+
+class OsrmProviderTests(SimpleTestCase):
+    """The OSRM client, with the HTTP call replaced."""
+
+    A = Location("a", 39.0, -104.0)
+    B = Location("b", 39.0, -91.0)
+
+    def route(self, status_code, body):
+        with mock.patch("routing.services.providers._session.request",
+                        return_value=FakeHttp(status_code, body)) as request:
+            try:
+                return OSRMProvider("https://osrm.example", 5).route(self.A, self.B)
+            finally:
+                self.assertEqual(request.call_count, 1)        # exactly one call per route
+
+    def test_parses_a_route(self):
+        # Two points of Google's classic polyline example string.
+        body = {"code": "Ok", "routes": [{"geometry": "_p~iF~ps|U_ulLnnqC", "distance": 1609.344, "duration": 60}]}
+        route = self.route(200, body)
+        self.assertAlmostEqual(route.distance_miles, 1.0)
+        self.assertEqual(len(route.coords), 2)
+
+    def test_no_route_is_not_a_server_error(self):
+        with self.assertRaises(NoRouteError):
+            self.route(400, {"code": "NoRoute", "message": "Impossible route between points"})
+
+    def test_rate_limit_and_bad_answers(self):
+        with self.assertRaisesMessage(RoutingError, "busy"):
+            self.route(429, ValueError("not json"))
+        with self.assertRaisesMessage(RoutingError, "invalid JSON"):
+            self.route(200, ValueError("not json"))
+        with self.assertRaisesMessage(RoutingError, "Unexpected OSRM response"):
+            self.route(200, {"code": "Ok", "routes": [{"distance": 1}]})
 
 
 class HomePageTests(TestCase):

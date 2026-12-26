@@ -5,12 +5,18 @@ from rest_framework import serializers
 class LocationField(serializers.Field):
     """Accepts "City, ST", "lat,lng" or {"lat": .., "lng": ..}."""
 
-    default_error_messages = {"invalid": "Use 'City, ST', 'lat,lng' or an object with lat and lng."}
+    MAX_LENGTH = 100
+    default_error_messages = {
+        "invalid": "Use 'City, ST', 'lat,lng' or an object with lat and lng.",
+        "too_long": "Place text is too long (100 characters at most).",
+    }
 
     def to_internal_value(self, data):
         if isinstance(data, dict):
             return data
         if isinstance(data, str) and data.strip():
+            if len(data.strip()) > self.MAX_LENGTH:
+                self.fail("too_long")
             return data.strip()
         self.fail("invalid")
 

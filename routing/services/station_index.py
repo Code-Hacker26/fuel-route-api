@@ -15,6 +15,13 @@ _lock = threading.Lock()
 _index = None
 
 
+class StationsNotLoaded(Exception):
+    """The stations table is empty (load_stations has not been run)."""
+
+    def __init__(self):
+        super().__init__("No fuel stations are loaded. Run: python manage.py load_stations")
+
+
 @dataclass
 class StationIndex:
     ids: np.ndarray        # OPIS ids
