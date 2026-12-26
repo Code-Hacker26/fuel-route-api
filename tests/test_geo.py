@@ -3,7 +3,38 @@ from django.test import SimpleTestCase
 
 from routing.services import geocoder
 from routing.services.corridor import densify, stations_along_route
-from routing.services.geo import to_unit_xyz
+from routing.services.geo import haversine_miles, to_unit_xyz
+from stations.management.commands.build_places import clean_name
+
+# Approximate downtown coordinates of well-known cities, from general knowledge.
+# Guards against two real bugs: merged city-county names ("Nashville-Davidson",
+# "Indianapolis city (balance)") and Census centre points far from the city
+# (San Francisco's was 34 miles out in the Pacific).
+MAJOR_CITIES = [
+    ("New York", "NY", 40.713, -74.006), ("Los Angeles", "CA", 34.052, -118.244),
+    ("Chicago", "IL", 41.878, -87.630), ("Houston", "TX", 29.760, -95.370),
+    ("Phoenix", "AZ", 33.448, -112.074), ("Philadelphia", "PA", 39.953, -75.165),
+    ("San Antonio", "TX", 29.424, -98.494), ("San Diego", "CA", 32.716, -117.161),
+    ("Dallas", "TX", 32.777, -96.797), ("Jacksonville", "FL", 30.332, -81.656),
+    ("San Francisco", "CA", 37.775, -122.419), ("Indianapolis", "IN", 39.768, -86.158),
+    ("Seattle", "WA", 47.606, -122.332), ("Denver", "CO", 39.739, -104.990),
+    ("Washington", "DC", 38.907, -77.037), ("Boston", "MA", 42.360, -71.059),
+    ("Nashville", "TN", 36.163, -86.782), ("Detroit", "MI", 42.331, -83.046),
+    ("Oklahoma City", "OK", 35.468, -97.516), ("Las Vegas", "NV", 36.170, -115.140),
+    ("Memphis", "TN", 35.150, -90.049), ("Louisville", "KY", 38.253, -85.759),
+    ("Kansas City", "MO", 39.100, -94.579), ("Atlanta", "GA", 33.749, -84.388),
+    ("Miami", "FL", 25.762, -80.192), ("Minneapolis", "MN", 44.978, -93.265),
+    ("New Orleans", "LA", 29.951, -90.072), ("Honolulu", "HI", 21.307, -157.858),
+    ("Anchorage", "AK", 61.218, -149.900), ("Lexington", "KY", 38.041, -84.504),
+    ("St. Louis", "MO", 38.627, -90.199), ("Salt Lake City", "UT", 40.761, -111.891),
+    ("Boise", "ID", 43.615, -116.202), ("Macon", "GA", 32.841, -83.632),
+    ("Corpus Christi", "TX", 27.801, -97.396), ("Augusta", "GA", 33.474, -82.011),
+    ("Athens", "GA", 33.952, -83.358), ("Butte", "MT", 46.004, -112.535),
+    ("Ventura", "CA", 34.281, -119.295), ("Carson City", "NV", 39.164, -119.767),
+    ("Juneau", "AK", 58.302, -134.420), ("Galveston", "TX", 29.301, -94.798),
+    ("Portland", "OR", 45.515, -122.678), ("El Paso", "TX", 31.762, -106.485),
+    ("Billings", "MT", 45.783, -108.501), ("Laredo", "TX", 27.531, -99.480),
+]
 
 
 class GeocoderTests(SimpleTestCase):
@@ -25,6 +56,40 @@ class GeocoderTests(SimpleTestCase):
         for bad in ["Toronto, ON", "51.5,-0.12", "Nowhereville, KS", "Chicago"]:
             with self.assertRaises(geocoder.GeocodingError):
                 geocoder.geocode(bad)
+
+    def test_rejects_points_far_from_any_us_place(self):
+        # Inside the bounding box, but in the Atlantic / deep in Mexico.
+        for bad in ["30.0,-78.0", "25.67,-100.31"]:
+            with self.assertRaisesMessage(geocoder.GeocodingError, "outside the USA"):
+                geocoder.geocode(bad)
+
+    def test_major_cities_are_found_near_downtown(self):
+        for city, state, lat, lng in MAJOR_CITIES:
+            with self.subTest(city=city, state=state):
+                place = geocoder.lookup(city, state)
+                self.assertIsNotNone(place, f"{city}, {state} not found")
+                self.assertLess(float(haversine_miles(lat, lng, place.lat, place.lng)), 12.0)
+
+    def test_everyday_ways_of_writing_a_place(self):
+        same = geocoder.geocode("Portland, OR")
+        for text in ["Portland, OR, USA", "portland , or", "Portland, Oregon", "Portland, O.R."]:
+            self.assertEqual(geocoder.geocode(text).label, same.label)
+        self.assertEqual(geocoder.geocode("Washington, D.C.").label, "Washington, DC")
+        self.assertAlmostEqual(geocoder.geocode("New York City, NY").lat, geocoder.geocode("New York, NY").lat)
+
+    def test_coordinate_spellings(self):
+        self.assertEqual(geocoder.geocode("+39.74, -104.99").lat, 39.74)
+        self.assertEqual(geocoder.geocode({"latitude": "39.74", "lon": -104.99}).lng, -104.99)
+        for bad in [{"lat": 10 ** 400, "lng": -100}, {"lat": None, "lng": -100}, {"lat": 39.7}, {}]:
+            with self.assertRaises(geocoder.GeocodingError):
+                geocoder.geocode(bad)
+
+    def test_census_names_are_reduced_to_everyday_names(self):
+        self.assertIn("Nashville", clean_name("Nashville-Davidson metropolitan government (balance)"))
+        self.assertIn("Indianapolis", clean_name("Indianapolis city (balance)"))
+        self.assertIn("Macon", clean_name("Macon-Bibb County"))
+        self.assertIn("Ventura", clean_name("San Buenaventura (Ventura) city"))
+        self.assertEqual(list(clean_name("Winston-Salem city")), ["Winston-Salem"])  # a real hyphen stays
 
 
 class CorridorTests(SimpleTestCase):

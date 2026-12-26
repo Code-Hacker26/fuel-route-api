@@ -25,14 +25,56 @@ SUFFIX = re.compile(
 )
 
 
+# The Census "internal point" is the middle of a place's legal area. For a few cities
+# that area is mostly water or wilderness, so the point is far from the city itself
+# (San Francisco's includes the Farallon Islands, 30 miles out in the Pacific).
+# These are the cities among ~120 well-known ones whose point was more than 10 miles
+# from downtown (see tests/test_geo.py).
+CITY_CENTRES = {
+    ("CA", "San Francisco"): (37.7749, -122.4194),
+    ("AK", "Anchorage"): (61.2181, -149.9003),
+    ("AK", "Juneau"): (58.3019, -134.4197),
+    ("LA", "New Orleans"): (29.9511, -90.0715),
+    ("TX", "Corpus Christi"): (27.8006, -97.3964),
+    ("TX", "Galveston"): (29.3013, -94.7977),
+}
+
+# Everyday names that differ from the Census name.
+EXTRA_NAMES = {
+    ("HI", "Urban Honolulu"): ["Honolulu"],
+    ("NY", "New York"): ["New York City"],
+    ("NV", "Carson"): ["Carson City"],   # the suffix rule below turns "Carson City" into "Carson"
+}
+
+GOVERNMENT = re.compile(r"(government|urban county)$", re.IGNORECASE)
+
+
 def clean_name(name):
+    """Yield the plain names a Census name should also be found under.
+
+    "Abbeville city" -> "Abbeville"; "Boise City city" -> "Boise City", "Boise";
+    "Indianapolis city (balance)" -> "Indianapolis";
+    "Nashville-Davidson metropolitan government (balance)" -> "Nashville-Davidson", "Nashville";
+    "Macon-Bibb County" -> "Macon"; "San Buenaventura (Ventura) city" -> ..., "Ventura".
+    """
     name = name.strip()
-    for _ in range(2):  # "Boise City city" -> "Boise City" -> "Boise"
+    merged = name.endswith("(balance)")  # a city merged with its county
+    if merged:
+        name = name[: -len("(balance)")].strip()
+        yield name
+    for _ in range(2):
+        merged = merged or bool(GOVERNMENT.search(name))
         stripped = SUFFIX.sub("", name)
         if stripped == name:
             break
         yield stripped
         name = stripped
+    first, sep, rest = re.split(r"([-/,])", name, maxsplit=1) if re.search(r"[-/,]", name) else (name, "", "")
+    if sep and (merged or rest.strip().lower().endswith("county")):
+        yield first.strip()
+    inside = re.search(r"\((.+?)\)", name)
+    if inside:
+        yield inside.group(1).strip()
 
 
 def read_gazetteer(path):
@@ -57,7 +99,13 @@ class Command(BaseCommand):
             land = float(row["ALAND"] or 0)
             lat, lng = float(row["INTPTLAT"]), float(row["INTPTLONG"])
             names = [raw_name] + list(clean_name(raw_name))
-            for i, name in enumerate(names[1:] or names):
+            names = names[1:] or names
+            for plain in list(names):
+                names += EXTRA_NAMES.get((state, plain), [])
+            for plain in names:
+                if (state, plain) in CITY_CENTRES and priority == 0:
+                    lat, lng = CITY_CENTRES[(state, plain)]
+            for i, name in enumerate(names):
                 key = place_key(name)
                 # first cleaned name is preferred over the doubly-stripped one
                 cand = (priority, i, -land, name, lat, lng)

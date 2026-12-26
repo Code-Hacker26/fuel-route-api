@@ -14,7 +14,7 @@ AK,aleutianswest,Aleutians West,51.948964,179.621188,cousub,4387.37
 AK,allakaket,Allakaket,66.541878,-152.583009,place,15.83
 AK,ambler,Ambler,67.080903,-157.905580,place,10.33
 AK,anaktuvukpass,Anaktuvuk Pass,68.149752,-151.697066,place,5.18
-AK,anchorage,Anchorage,61.174250,-149.284329,place,1706.80
+AK,anchorage,Anchorage,61.218100,-149.900300,place,1706.80
 AK,anchorpoint,Anchor Point,59.763714,-151.702167,place,91.71
 AK,anderson,Anderson,64.308047,-149.164091,place,41.94
 AK,angoon,Angoon,57.441257,-134.478357,place,24.53
@@ -151,7 +151,7 @@ AK,hyder,Hyder,55.981530,-130.038166,place,17.14
 AK,igiugig,Igiugig,59.300572,-155.858411,place,21.24
 AK,iliamna,Iliamna,59.812801,-154.842235,place,37.00
 AK,ivanofbay,Ivanof Bay,55.919388,-159.495425,place,4.19
-AK,juneau,Juneau,58.372910,-134.178445,place,2702.92
+AK,juneau,Juneau,58.301900,-134.419700,place,2702.92
 AK,kachemak,Kachemak,59.674536,-151.436346,place,1.67
 AK,kake,Kake,56.975320,-133.903663,place,7.67
 AK,kaktovik,Kaktovik,70.121017,-143.630251,place,0.77
@@ -1218,6 +1218,7 @@ AR,bigrock,Big Rock,34.741774,-92.412071,cousub,403.45
 AR,bigspring,Big Spring,36.010667,-91.737053,cousub,15.14
 AR,bird,Bird,35.757696,-91.183403,cousub,89.74
 AR,birdsong,Birdsong,35.461161,-90.259761,place,0.20
+AR,biscoe,Biscoe,34.819370,-91.410160,place,0.96
 AR,bismarck,Bismarck,34.321837,-93.178139,place,1.46
 AR,blackfish,Black Fish,34.937916,-90.546138,cousub,33.41
 AR,blackfork,Black Fork,34.775147,-94.408589,cousub,44.15
@@ -2405,6 +2406,7 @@ AZ,beavervalley,Beaver Valley,34.342889,-111.299928,place,1.50
 AZ,bellemont,Bellemont,35.242489,-111.813789,place,8.62
 AZ,benson,Benson,31.914497,-110.328552,place,41.65
 AZ,beyerville,Beyerville,31.392047,-110.874917,place,0.33
+AZ,bigpark,Big Park,34.781269,-111.760600,place,5.26
 AZ,bisbee,Bisbee,31.398036,-109.931834,place,5.18
 AZ,bittersprings,Bitter Springs,36.612804,-111.646387,place,8.54
 AZ,blackcanyon,Black Canyon,34.071413,-112.122411,place,24.62
@@ -4077,7 +4079,7 @@ CA,parlierdelrey,Parlier-Del Rey,36.622868,-119.536180,cousub,48.86
 CA,pasadena,Pasadena,34.160602,-118.137954,place,22.96
 CA,pasatiempo,Pasatiempo,37.003338,-122.026474,place,0.89
 CA,paskenta,Paskenta,39.883275,-122.545834,place,1.08
-CA,pasorobles,Paso Robles,35.640944,-120.535692,cousub,990.29
+CA,pasorobles,Paso Robles,35.628513,-120.650356,place,19.91
 CA,patterson,Patterson,37.475876,-121.153882,place,7.79
 CA,pattersontract,Patterson Tract,36.379521,-119.295604,place,1.45
 CA,patton,Patton,40.140724,-120.178123,place,3.49
@@ -4267,7 +4269,7 @@ CA,sandiegocountryestates,San Diego Country Estates,33.009376,-116.787314,place,
 CA,sandimas,San Dimas,34.107957,-117.808529,place,15.03
 CA,sanfernando,San Fernando,34.288652,-118.436243,place,2.37
 CA,sanfernandovalley,San Fernando Valley,34.249566,-118.417922,cousub,438.15
-CA,sanfrancisco,San Francisco,37.727239,-123.032229,place,46.68
+CA,sanfrancisco,San Francisco,37.774900,-122.419400,place,46.68
 CA,sangabriel,San Gabriel,34.094636,-118.098469,place,4.14
 CA,sanger,Sanger,36.700864,-119.557730,place,6.39
 CA,sangeronimo,San Geronimo,38.006713,-122.663266,place,1.51
@@ -4546,7 +4548,7 @@ CA,valverde,Val Verde,34.450423,-118.671784,place,2.57
 CA,vandenberg,Vandenberg,34.711740,-120.461933,place,5.27
 CA,vandenbergafb,Vandenberg AFB,34.727986,-120.506467,place,22.39
 CA,vandenbergvillage,Vandenberg Village,34.711740,-120.461933,place,5.27
-CA,ventura,Ventura,34.318544,-119.307693,cousub,124.31
+CA,ventura,Ventura,34.267780,-119.254206,place,21.86
 CA,verdi,Verdi,39.526969,-120.023394,place,4.17
 CA,vernon,Vernon,34.001123,-118.210869,place,4.97
 CA,victor,Victor,38.138465,-121.198760,place,1.26
@@ -5027,6 +5029,7 @@ CO,nathrop,Nathrop,38.748740,-106.076420,place,0.72
 CO,naturita,Naturita,38.218344,-108.566633,place,0.62
 CO,nederland,Nederland,39.963815,-105.505864,place,1.48
 CO,newcastle,New Castle,39.577645,-107.526453,place,2.50
+CO,newraymer,New Raymer,40.607957,-103.843576,place,0.78
 CO,niwot,Niwot,40.097552,-105.158280,place,4.00
 CO,noname,No Name,39.559730,-107.292787,place,0.18
 CO,norrie,Norrie,39.328131,-106.656275,place,0.19
@@ -5385,8 +5388,8 @@ CT,meriden,Meriden,41.536777,-72.794543,place,23.73
 CT,middlebury,Middlebury,41.524691,-73.123016,cousub,17.76
 CT,middlefield,Middlefield,41.514163,-72.717844,cousub,12.65
 CT,middletown,Middletown,41.548611,-72.656784,place,41.02
-CT,milford,Milford,41.225086,-73.061110,cousub,22.18
-CT,milfordcity,Milford city (balance),41.223644,-73.064556,place,21.90
+CT,milford,Milford,41.223644,-73.064556,place,21.90
+CT,milfordcity,Milford city,41.223644,-73.064556,place,21.90
 CT,millplain,Mill Plain,41.154692,-73.268283,place,0.50
 CT,monroe,Monroe,41.339238,-73.222829,cousub,26.07
 CT,montville,Montville,41.463900,-72.155570,cousub,41.81
@@ -6785,14 +6788,16 @@ GA,armuchee,Armuchee,34.419199,-85.147454,cousub,94.92
 GA,arnoldsville,Arnoldsville,33.914955,-83.218427,place,1.71
 GA,ashburn,Ashburn,31.709191,-83.652424,place,4.75
 GA,ashburnsycamore,Ashburn-Sycamore,31.695311,-83.653180,cousub,216.23
-GA,athens,Athens,33.927979,-83.353823,cousub,63.63
+GA,athens,Athens,33.949597,-83.370088,place,116.44
 GA,athensclarkecounty,Athens-Clarke County,33.949597,-83.370088,place,116.44
+GA,athensclarkecountyunifiedgovernment,Athens-Clarke County unified government,33.949597,-83.370088,place,116.44
 GA,atlanta,Atlanta,33.762909,-84.422675,place,135.28
 GA,atlantadecatur,Atlanta-Decatur,33.736939,-84.264205,cousub,124.56
 GA,attapulgus,Attapulgus,30.749490,-84.483886,place,0.80
 GA,auburn,Auburn,34.015186,-83.833741,place,7.33
-GA,augusta,Augusta,33.444391,-82.022096,cousub,94.56
+GA,augusta,Augusta,33.365531,-82.073422,place,302.30
 GA,augustarichmondcounty,Augusta-Richmond County,33.365531,-82.073422,place,302.30
+GA,augustarichmondcountyconsolidatedgovernment,Augusta-Richmond County consolidated government,33.365531,-82.073422,place,302.30
 GA,austell,Austell,33.819766,-84.643774,place,6.35
 GA,avalon,Avalon,34.497141,-83.198203,place,1.77
 GA,avera,Avera,33.193423,-82.528732,place,0.65
@@ -6952,7 +6957,7 @@ GA,crookedcreek,Crooked Creek,33.265688,-83.275250,place,3.23
 GA,culloden,Culloden,32.864908,-84.093999,place,0.78
 GA,cullodenbolingbroke,Culloden-Bolingbroke,32.931586,-83.912601,cousub,210.59
 GA,cumming,Cumming,34.206067,-84.133848,place,7.63
-GA,cusseta,Cusseta,32.272544,-84.748796,cousub,59.68
+GA,cusseta,Cusseta,32.347445,-84.788021,place,248.74
 GA,cussetachattahoocheecounty,Cusseta-Chattahoochee County,32.347445,-84.788021,place,248.74
 GA,cuthbert,Cuthbert,31.770686,-84.793575,place,3.05
 GA,dacula,Dacula,33.981938,-83.901064,place,5.40
@@ -7229,7 +7234,7 @@ GA,lyerly,Lyerly,34.403432,-85.404092,place,0.75
 GA,lyons,Lyons,32.204913,-82.321218,place,8.42
 GA,mableton,Mableton,33.812998,-84.576946,place,36.29
 GA,macedonia,Macedonia,34.868866,-83.765056,cousub,73.11
-GA,maconbibbcounty,Macon-Bibb County,32.808990,-83.694060,place,249.38
+GA,macon,Macon,32.808990,-83.694060,place,249.38
 GA,maconeast,Macon East,32.823044,-83.562184,cousub,45.74
 GA,maconwest,Macon West,32.844839,-83.689402,cousub,83.38
 GA,madison,Madison,33.579038,-83.475971,place,8.86
@@ -7669,7 +7674,7 @@ HI,honalo,Honalo,19.581019,-155.898443,place,27.17
 HI,honaunaunapoopoo,Honaunau-Napoopoo,19.472511,-155.841489,place,38.01
 HI,honokaa,Honokaa,20.077575,-155.464389,place,2.11
 HI,honokaakukuihaele,Honokaa-Kukuihaele,20.107297,-155.572578,cousub,115.35
-HI,honolulu,Honolulu,27.792741,-175.848050,cousub,89.04
+HI,honolulu,Honolulu,21.324347,-157.847640,place,60.62
 HI,honomu,Honomu,19.870100,-155.109930,place,0.46
 HI,iroquoispoint,Iroquois Point,21.320684,-157.977429,place,0.81
 HI,kaaawa,Kaaawa,21.543149,-157.850481,place,0.80
@@ -9711,6 +9716,7 @@ IL,alton,Alton,38.903898,-90.151204,place,15.67
 IL,altona,Altona,41.115052,-90.164819,place,0.94
 IL,altopass,Alto Pass,37.573654,-89.319546,place,2.13
 IL,alvan,Alvan (Alvin),40.307028,-87.606903,place,0.79
+IL,alvin,Alvin,40.307028,-87.606903,place,0.79
 IL,amboy,Amboy,41.715885,-89.340890,place,6.02
 IL,america,America,37.138276,-89.132614,cousub,11.23
 IL,amity,Amity,40.970844,-88.765255,cousub,36.22
@@ -12604,7 +12610,8 @@ IN,hymera,Hymera,39.185877,-87.298928,place,0.71
 IN,idaville,Idaville,40.758765,-86.650563,place,5.84
 IN,independence,Independence,40.337949,-87.171645,place,0.19
 IN,indian,Indian,41.714271,-86.232240,place,0.09
-IN,indianapoliscity,Indianapolis city (balance),39.776664,-86.145935,place,361.01
+IN,indianapolis,Indianapolis,39.776664,-86.145935,place,361.01
+IN,indianapoliscity,Indianapolis city,39.776664,-86.145935,place,361.01
 IN,indiancreek,Indian Creek,38.865306,-86.602024,cousub,37.98
 IN,indianvillage,Indian Village,41.714271,-86.232240,place,0.09
 IN,ingalls,Ingalls,39.958950,-85.805753,place,3.26
@@ -13831,6 +13838,7 @@ KS,grasshopper,Grasshopper,39.601943,-95.480098,cousub,65.73
 KS,greatbend,Great Bend,38.359792,-98.799514,place,10.53
 KS,greeley,Greeley,38.367374,-95.126349,place,0.34
 KS,greeleycounty,Greeley County,38.480413,-101.806024,place,777.42
+KS,greeleycountyunifiedgovernment,Greeley County unified government,38.480413,-101.806024,place,777.42
 KS,green,Green,39.430124,-96.999896,place,0.20
 KS,greene,Greene,37.175022,-97.307237,cousub,35.89
 KS,greenfield,Greenfield,37.366972,-96.459228,cousub,65.83
@@ -15109,6 +15117,7 @@ KY,ledbetter,Ledbetter,37.052414,-88.496814,place,6.88
 KY,leitchfield,Leitchfield,37.486240,-86.284687,place,10.76
 KY,lewisburg,Lewisburg,36.987230,-86.950188,place,1.16
 KY,lewisport,Lewisport,37.930668,-86.902816,place,0.95
+KY,lexington,Lexington,38.040678,-84.458272,place,283.85
 KY,lexingtonfayette,Lexington-Fayette,38.040678,-84.458272,place,283.85
 KY,lexingtonfayettecentral,Lexington-Fayette Central,38.031475,-84.505236,cousub,27.55
 KY,lexingtonfayettenortheast,Lexington-Fayette Northeast,38.041537,-84.380517,cousub,78.16
@@ -15128,6 +15137,7 @@ KY,louisvilleairport,Louisville Airport,38.158141,-85.732044,cousub,11.00
 KY,louisvillecentral,Louisville Central,38.241894,-85.750816,cousub,5.64
 KY,louisvilleeast,Louisville East,38.237051,-85.692299,cousub,24.38
 KY,louisvillejeffersoncounty,Louisville/Jefferson County,38.165376,-85.647377,place,262.84
+KY,louisvillejeffersoncountymetrogovernment,Louisville/Jefferson County metro government,38.165376,-85.647377,place,262.84
 KY,louisvillesouth,Louisville South,38.188804,-85.794686,cousub,16.63
 KY,louisvillewest,Louisville West,38.252785,-85.798542,cousub,13.25
 KY,lovelaceville,Lovelaceville,36.967427,-88.832446,place,0.50
@@ -15864,7 +15874,7 @@ LA,natchitoches,Natchitoches,31.734775,-93.100942,place,23.16
 LA,newellton,Newellton,32.072601,-91.239269,place,0.76
 LA,newiberia,New Iberia,30.005493,-91.820307,place,11.14
 LA,newllano,New Llano,31.105733,-93.269609,place,2.67
-LA,neworleans,New Orleans,30.053420,-89.934502,place,169.58
+LA,neworleans,New Orleans,29.951100,-90.071500,place,169.58
 LA,neworleansstation,New Orleans Station,29.827388,-90.024987,place,5.20
 LA,newroads,New Roads,30.695921,-91.453794,place,4.58
 LA,newsarpy,New Sarpy,29.979168,-90.383494,place,1.36
@@ -16792,7 +16802,6 @@ MD,district3sunderland,"District 3, Sunderland",38.641382,-76.535028,cousub,54.6
 MD,district3trappe,"District 3, Trappe",38.656089,-76.064535,cousub,65.21
 MD,district3vienna,"District 3, Vienna",38.512761,-75.853193,cousub,37.22
 MD,district3westfriendship,"District 3, West Friendship",39.302445,-76.934062,cousub,44.15
-MD,district3worton,"District 3, Worton (Betterton)",39.318823,-76.108308,cousub,43.16
 MD,district4,District 4,39.476837,-76.809058,cousub,61.36
 MD,district4allensfresh,"District 4, Allens Fresh",38.445907,-76.906356,cousub,62.50
 MD,district4bloomington,"District 4, Bloomington",39.521105,-79.105348,cousub,41.09
@@ -23851,8 +23860,7 @@ MT,alder,Alder,45.321591,-112.109216,place,2.01
 MT,alzada,Alzada,45.020549,-104.412787,place,0.51
 MT,alzadaboyes,Alzada-Boyes,45.366950,-104.566219,cousub,2290.64
 MT,amsterdam,Amsterdam,45.738262,-111.339096,place,2.71
-MT,anaconda,Anaconda,46.017593,-113.176844,cousub,555.54
-MT,anacondadeerlodgecounty,Anaconda-Deer Lodge County,46.094672,-113.141624,place,736.68
+MT,anaconda,Anaconda,46.094672,-113.141624,place,736.68
 MT,antelope,Antelope,48.689714,-104.454017,place,0.20
 MT,argenta,Argenta,45.278728,-112.860611,place,0.30
 MT,arlee,Arlee,47.168088,-114.083645,place,6.47
@@ -23912,8 +23920,8 @@ MT,brooks,Brooks,47.205297,-109.421139,place,0.09
 MT,browning,Browning,48.556397,-113.015120,place,0.28
 MT,bulllake,Bull Lake,48.229506,-115.852598,place,1.81
 MT,busby,Busby,45.525636,-106.977522,place,14.32
-MT,butte,Butte,45.962550,-112.533520,cousub,167.21
-MT,buttesilverbow,Butte-Silver Bow (balance),45.896232,-112.660071,place,715.76
+MT,butte,Butte,45.896232,-112.660071,place,715.76
+MT,buttesilverbow,Butte-Silver Bow,45.896232,-112.660071,place,715.76
 MT,buttesilverbownorthwest,Butte-Silver Bow Northwest,46.035523,-112.715857,cousub,201.23
 MT,buttesilverbowsouth,Butte-Silver Bow South,45.803429,-112.678060,cousub,349.55
 MT,bynum,Bynum,47.968123,-112.316476,place,1.63
@@ -26567,6 +26575,7 @@ ND,henderson,Henderson,48.682551,-98.780080,cousub,27.91
 ND,hendrickson,Hendrickson,48.159002,-100.829689,cousub,36.08
 ND,henrietta,Henrietta,46.412407,-98.464746,cousub,36.02
 ND,henry,Henry,47.233788,-103.989164,cousub,72.19
+ND,hensel,Hensel,48.688034,-97.666135,place,0.25
 ND,herberg,Herberg,47.360274,-96.910231,cousub,33.72
 ND,herman,Herman,46.157256,-97.323259,cousub,35.91
 ND,hesper,Hesper,47.982604,-99.610270,cousub,35.39
@@ -27592,6 +27601,7 @@ NE,bluecreek,Blue Creek,41.574086,-102.095212,cousub,565.47
 NE,bluehill,Blue Hill,40.333065,-98.448403,place,0.71
 NE,bluesprings,Blue Springs,40.137192,-96.662835,place,0.78
 NE,bluespringswymore,Blue Springs-Wymore,40.126230,-96.639254,cousub,35.47
+NE,boelus,Boelus,41.075411,-98.715322,place,0.71
 NE,bohemia,Bohemia,42.652330,-98.131347,cousub,33.58
 NE,bondville,Bondville,40.133015,-100.477481,cousub,35.80
 NE,bonecreek,Bone Creek,41.357554,-97.070581,cousub,37.57
@@ -30444,7 +30454,7 @@ NV,caliente,Caliente,37.645755,-114.492926,place,53.02
 NV,calnevari,Cal-Nev-Ari,35.299581,-114.877731,place,2.28
 NV,carlin,Carlin,40.719013,-116.108045,place,10.44
 NV,carson,Carson,39.153060,-119.747368,place,144.53
-NV,carsoncity,Carson City,39.153060,-119.747368,cousub,144.53
+NV,carsoncity,Carson City,39.153060,-119.747368,place,144.53
 NV,carsonsink,Carson Sink,39.782967,-118.547600,cousub,1175.51
 NV,cartersprings,Carter Springs,38.861939,-119.641124,place,2.80
 NV,cherrycreek,Cherry Creek,39.781107,-115.359375,cousub,2434.10
@@ -31703,6 +31713,7 @@ NY,newstead,Newstead,43.016832,-78.521355,cousub,50.76
 NY,newsuffolk,New Suffolk,40.996754,-72.477472,place,0.56
 NY,newwindsor,New Windsor,41.469830,-74.031832,place,3.76
 NY,newyork,New York,40.662712,-73.938677,place,300.48
+NY,newyorkcity,New York City,40.662712,-73.938677,place,300.48
 NY,newyorkmills,New York Mills,43.100709,-75.293111,place,1.18
 NY,niagara,Niagara,43.115446,-78.980980,cousub,9.48
 NY,niagarafalls,Niagara Falls,43.092841,-79.014743,place,14.08
@@ -32805,6 +32816,7 @@ OH,cridersville,Cridersville,40.650540,-84.140296,place,1.20
 OH,crooksville,Crooksville,39.767949,-82.094937,place,1.62
 OH,crosby,Crosby,39.280455,-84.720286,cousub,19.79
 OH,crosscreek,Cross Creek,40.322412,-80.703451,cousub,31.29
+OH,croton,Croton,40.239903,-82.690793,place,0.53
 OH,crown,Crown,38.589651,-82.297250,place,1.16
 OH,crowncity,Crown City,38.589651,-82.297250,place,1.16
 OH,crystallakes,Crystal Lakes,39.888311,-84.023050,place,0.48
@@ -33501,6 +33513,7 @@ OH,newlyme,New Lyme,41.608923,-80.756170,cousub,24.83
 OH,newmadison,New Madison,39.967118,-84.708155,place,0.47
 OH,newmarket,New Market,39.155166,-83.671900,cousub,26.72
 OH,newmarshfield,New Marshfield,39.324506,-82.217050,place,0.39
+OH,newmatamoras,New Matamoras,39.518399,-81.073320,place,0.35
 OH,newmiami,New Miami,39.432125,-84.540581,place,0.90
 OH,newmiddletown,New Middletown,40.965546,-80.558322,place,0.87
 OH,newparis,New Paris,39.856678,-84.791916,place,0.74
@@ -33929,6 +33942,7 @@ OH,thompson,Thompson,41.202853,-82.889068,cousub,37.33
 OH,thorn,Thorn,39.881166,-82.407733,cousub,37.07
 OH,thornport,Thornport,39.921227,-82.427593,place,1.20
 OH,thornville,Thornville,39.894610,-82.420240,place,0.53
+OH,thurman,Thurman,38.897874,-82.445775,place,0.10
 OH,thurston,Thurston,39.841714,-82.548415,place,0.40
 OH,tiffin,Tiffin,41.116422,-83.179478,place,7.38
 OH,tiltonsville,Tiltonsville,40.172393,-80.697599,place,0.52
@@ -35769,6 +35783,7 @@ PA,bedford,Bedford,40.015115,-78.503017,place,1.09
 PA,bedminster,Bedminster,40.426615,-75.188230,cousub,30.46
 PA,beechcreek,Beech Creek,41.072748,-77.580412,place,0.54
 PA,beechmountainlakes,Beech Mountain Lakes,41.043799,-75.931813,place,1.55
+PA,behrend,Behrend,42.117759,-79.985769,place,0.78
 PA,belfast,Belfast,40.782132,-75.274300,place,1.23
 PA,bell,Bell,40.919270,-78.748167,cousub,56.68
 PA,bellacres,Bell Acres,40.589779,-80.173782,place,5.35
@@ -40404,7 +40419,7 @@ TN,hampton,Hampton,36.277252,-82.172789,place,4.36
 TN,harriman,Harriman,35.930378,-84.562583,place,10.60
 TN,harrison,Harrison,35.125044,-85.147132,place,6.74
 TN,harrogate,Harrogate,36.575228,-83.646164,place,7.26
-TN,hartsvilletrousdalecounty,Hartsville/Trousdale County,36.393030,-86.156691,place,114.34
+TN,hartsville,Hartsville,36.393030,-86.156691,place,114.34
 TN,helenwood,Helenwood,36.434203,-84.553351,place,2.01
 TN,henderson,Henderson,35.443074,-88.656556,place,7.81
 TN,hendersonville,Hendersonville,36.306520,-86.601845,place,31.66
@@ -40477,6 +40492,7 @@ TN,louisville,Louisville,35.822690,-84.052652,place,14.92
 TN,luray,Luray,35.601704,-88.570246,place,3.27
 TN,luttrell,Luttrell,36.209619,-83.748494,place,3.93
 TN,lyles,Lyles,35.919496,-87.344979,place,2.62
+TN,lynchburg,Lynchburg,35.288888,-86.358684,place,129.22
 TN,lynchburgmoorecounty,"Lynchburg, Moore County",35.288888,-86.358684,place,129.22
 TN,lynnville,Lynnville,35.378104,-87.005437,place,0.34
 TN,madisonville,Madisonville,35.523204,-84.362972,place,6.00
@@ -40525,7 +40541,9 @@ TN,mountpleasant,Mount Pleasant,35.548150,-87.186928,place,12.58
 TN,mowbraymountain,Mowbray Mountain,35.275117,-85.222552,place,20.22
 TN,munford,Munford,35.442869,-89.815922,place,9.48
 TN,murfreesboro,Murfreesboro,35.853915,-86.421224,place,64.80
+TN,nashville,Nashville,36.171800,-86.785002,place,475.61
 TN,nashvilledavidson,Nashville-Davidson,36.171800,-86.785002,place,475.61
+TN,nashvilledavidsonmetropolitangovernment,Nashville-Davidson metropolitan government,36.171800,-86.785002,place,475.61
 TN,newbern,Newbern,36.116881,-89.271363,place,4.53
 TN,newdeal,New Deal,36.513864,-86.562867,place,1.89
 TN,newhope,New Hope,34.999428,-85.668442,place,10.34
@@ -41117,7 +41135,7 @@ TX,coppell,Coppell,32.963306,-96.990556,place,14.42
 TX,copperascove,Copperas Cove,31.119575,-97.914397,place,18.03
 TX,coppercanyon,Copper Canyon,33.096676,-97.097127,place,4.65
 TX,corinth,Corinth,33.144717,-97.070762,place,7.77
-TX,corpuschristi,Corpus Christi,27.754252,-97.173385,place,167.77
+TX,corpuschristi,Corpus Christi,27.800600,-97.396400,place,167.77
 TX,corpuschristiwest,Corpus Christi West,27.848973,-97.774810,cousub,163.60
 TX,corral,Corral,33.098512,-97.230394,place,0.15
 TX,corralcity,Corral City,33.098512,-97.230394,place,0.15
@@ -41390,7 +41408,7 @@ TX,gainesville,Gainesville,33.638647,-97.148413,place,19.30
 TX,gainesvillesoutheast,Gainesville Southeast,33.512959,-97.016246,cousub,108.67
 TX,galenapark,Galena Park,29.745165,-95.234576,place,4.80
 TX,gallatin,Gallatin,31.896854,-95.152062,place,4.60
-TX,galveston,Galveston,29.186328,-94.965758,place,41.04
+TX,galveston,Galveston,29.301300,-94.797700,place,41.04
 TX,ganado,Ganado,29.041704,-96.511029,place,1.16
 TX,garceno,Garceno,26.412263,-98.940511,place,0.23
 TX,garciasville,Garciasville,26.319777,-98.699621,place,0.05
@@ -46803,6 +46821,7 @@ WV,belmont,Belmont,39.378046,-81.263823,place,0.41
 WV,belva,Belva,38.233657,-81.187801,place,0.14
 WV,benwood,Benwood,40.004606,-80.730567,place,1.30
 WV,bergoo,Bergoo,38.482901,-80.297678,place,0.21
+WV,berkeleysprings,Berkeley Springs,39.624722,-78.227534,place,0.34
 WV,berwind,Berwind,37.260429,-81.655808,place,0.29
 WV,bethany,Bethany,40.204846,-80.560862,place,0.73
 WV,bethlehem,Bethlehem,40.046503,-80.680899,place,3.56
@@ -46877,6 +46896,7 @@ WV,clover,Clover,39.164840,-79.781249,cousub,37.34
 WV,coal,Coal,37.676589,-81.214118,place,6.31
 WV,coalcity,Coal City,37.676589,-81.214118,place,6.31
 WV,coalfork,Coal Fork,38.328068,-81.523516,place,5.13
+WV,coalton,Coalton,38.898020,-79.963734,place,0.41
 WV,colcord,Colcord,37.945079,-81.437392,place,0.12
 WV,colliers,Colliers,40.365109,-80.537693,place,0.22
 WV,cologne,Cologne,38.805697,-81.927781,cousub,35.28
@@ -47283,6 +47303,7 @@ WV,wardensville,Wardensville,39.078767,-78.590305,place,0.32
 WV,washington,Washington,39.245165,-81.658796,place,4.25
 WV,waverly,Waverly,39.332733,-81.381288,place,1.51
 WV,wayne,Wayne,38.229805,-82.441555,place,1.18
+WV,webstersprings,Webster Springs,38.477704,-80.405301,place,0.45
 WV,weirton,Weirton,40.406331,-80.565580,place,18.05
 WV,welch,Welch,37.428042,-81.591416,place,7.63
 WV,wellsburg,Wellsburg,40.280882,-80.610647,place,0.97

@@ -15,7 +15,11 @@ from functools import lru_cache
 from typing import NamedTuple
 from pathlib import Path
 
+import numpy as np
 from django.conf import settings
+from scipy.spatial import cKDTree
+
+from .geo import chord_to_miles, to_unit_xyz
 
 PLACES_FILE = Path(settings.BASE_DIR) / "data" / "us_places.csv"
 
@@ -132,9 +136,15 @@ def suggest(city: str, state: str, limit: int = 3) -> list:
     return found[:limit]
 
 
-_LATLNG = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$")
+_LATLNG = re.compile(r"^\s*([-+]?\d+(?:\.\d+)?)\s*,\s*([-+]?\d+(?:\.\d+)?)\s*$")
+_COUNTRY = re.compile(r",\s*(usa|us|u\.s\.a?\.?|united states(?: of america)?)\s*$", re.IGNORECASE)
 
-# Rough bounding box for the contiguous US + Alaska + Hawaii.
+# A coordinate counts as "in the USA" if it is inside a rough bounding box AND within
+# this distance of a place in the gazetteer. That rules out the open sea and most of
+# Canada and Mexico; towns right across the border (Windsor, Tijuana) still pass.
+NEAR_US_PLACE_MILES = 50.0
+
+
 def _in_usa(lat, lng):
     contiguous = 24.0 <= lat <= 49.6 and -125.0 <= lng <= -66.5
     alaska = 51.0 <= lat <= 71.5 and -180.0 <= lng <= -129.0
@@ -142,16 +152,40 @@ def _in_usa(lat, lng):
     return contiguous or alaska or hawaii
 
 
+@lru_cache(maxsize=1)
+def _place_tree():
+    points = np.array([(p.lat, p.lng) for p in _index().values()])
+    return cKDTree(to_unit_xyz(points[:, 0], points[:, 1]))
+
+
+def miles_to_nearest_place(lat, lng) -> float:
+    chord, _ = _place_tree().query(to_unit_xyz([lat], [lng])[0])
+    return float(chord_to_miles(chord))
+
+
+def warm_up():
+    """Load the place table and its search tree (done once at server start)."""
+    _place_tree()
+
+
+def _first(mapping, *keys):
+    for key in keys:
+        if key in mapping:
+            return mapping[key]
+    raise KeyError(keys[0])
+
+
 def geocode(value) -> Location:
     """Turn "City, ST", "City, State", "lat,lng" or {"lat":..,"lng":..} into a Location."""
     if isinstance(value, dict):
         try:
-            lat, lng = float(value["lat"]), float(value["lng"])
-        except (KeyError, TypeError, ValueError):
+            lat = float(_first(value, "lat", "latitude"))
+            lng = float(_first(value, "lng", "lon", "long", "longitude"))
+        except (KeyError, TypeError, ValueError, OverflowError):
             raise GeocodingError("Coordinates must look like {\"lat\": 41.88, \"lng\": -87.63}.")
         return _checked(Location(f"{lat:.5f},{lng:.5f}", lat, lng))
 
-    text = str(value).strip()
+    text = _COUNTRY.sub("", str(value).strip())  # "Portland, OR, USA" -> "Portland, OR"
     m = _LATLNG.match(text)
     if m:
         lat, lng = float(m.group(1)), float(m.group(2))
@@ -160,6 +194,7 @@ def geocode(value) -> Location:
     if "," not in text:
         raise GeocodingError(f"'{text}': use the form 'City, ST' (e.g. 'Dallas, TX').")
     city, state = (part.strip() for part in text.rsplit(",", 1))
+    state = state.replace(".", "")  # "D.C." -> "DC"
     state = state.upper() if state.upper() in STATE_CODES else STATE_NAMES.get(state.lower(), "")
     if not state:
         raise GeocodingError(f"'{text}': '{text.rsplit(',', 1)[1].strip()}' is not a US state.")
@@ -176,4 +211,8 @@ def _checked(loc: Location) -> Location:
         raise GeocodingError("Latitude/longitude out of range.")
     if not _in_usa(loc.lat, loc.lng):
         raise GeocodingError(f"{loc.label} is outside the USA.")
+    if miles_to_nearest_place(loc.lat, loc.lng) > NEAR_US_PLACE_MILES:
+        raise GeocodingError(
+            f"{loc.label} is outside the USA (no US place within {NEAR_US_PLACE_MILES:.0f} miles)."
+        )
     return loc
