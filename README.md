@@ -51,7 +51,8 @@ Response (trimmed):
 {
   "summary": {
     "distance_miles": 2810.5, "duration_hours": 50.3, "fuel_stops": 6,
-    "gallons_bought": 231.05, "total_fuel_cost": 705.66,
+    "gallons_bought": 231.05, "total_fuel_cost": 705.66, "avg_price_per_gallon": 3.054,
+    "cheapest_possible_cost": 698.63, "cheapest_possible_stops": 15,
     "start_fuel_miles": 500.0, "stations_in_corridor": 449,
     "routing_calls": 1, "cached": false, "computed_in_ms": 848.0
   },
@@ -67,10 +68,13 @@ Response (trimmed):
 ```
 
 `route` is GeoJSON (paste it into geojson.io). `map_url` opens a Leaflet map of the
-same plan, served from the cache, so it costs no extra routing call.
+same plan (same options), served from the cache, so it costs no extra routing call.
+`cheapest_possible_cost` / `cheapest_possible_stops` show the absolute cheapest plan
+next to the chosen one (see "Choosing the stops").
 
 Errors: `400` bad input or unknown place, `422` no feasible plan (a stretch longer
-than 500 miles without a station), `502` routing service failed. An unknown place
+than 500 miles without a station, or not enough starting fuel to reach the first
+one), `502` routing service failed. An unknown place
 comes with suggestions: close spellings in the same state first, then the same name
 in other states, biggest first:
 
@@ -124,16 +128,37 @@ planner adds `stop_cost_usd` (default $10) per stop when choosing:
 | Chicago, IL → Houston, TX | 5 stops, $167.83 | 2 stops, $168.68 |
 
 `total_fuel_cost` is always the real money spent on fuel; the stop cost only
-affects which stations are picked. The classic greedy algorithm is kept as
-`greedy_fuel_plan`, and the tests check on 500 random routes that the dynamic
-program with `stop_cost=0` costs exactly the same, and that every plan can actually
-be driven (never runs dry, never overfills).
+affects which stations are picked. Every response also reports the absolute
+cheapest plan (`cheapest_possible_cost`, `cheapest_possible_stops`), so the price of
+making fewer stops is visible: 1% or less on the routes above. Send
+`"stop_cost_usd": 0` to get that plan itself.
+
+**Is it really the cheapest?** Checked three ways:
+
+- Against an exact solver. `tests/test_optimizer.py` solves the same problem as a
+  mixed-integer program (SciPy / HiGHS) that only knows the physics (tank between
+  empty and full, must arrive), not the shortcut the dynamic program uses. On random
+  routes, with and without a stop cost and with different starting fuel, both give
+  the same optimum.
+- On real routes. `python scripts/check_real_routes.py` runs that comparison on 11
+  routes (up to 449 stations each) in 4 settings: all 44 plans match the exact
+  optimum to the cent.
+- Against the classic greedy algorithm (kept as `greedy_fuel_plan`): same cost on
+  500 random routes with `stop_cost=0`. Every plan is also "driven" in the tests to
+  check it never runs dry and never overfills.
 
 ## Assumptions
 
-- The truck starts with a full tank (500 miles); change it with `start_fuel_miles`.
-  `total_fuel_cost` is the money spent at stops on this trip.
-- Station price: the CSV lists some stations several times; the lowest price is used.
+- The truck starts with a full tank (500 miles). The task says a 500-mile range means
+  several fuel-ups *might* be needed, so a trip shorter than the range needs none.
+  `total_fuel_cost` is the money spent at the stops; the trip burns
+  `gallons_used_trip`, of which `gallons_bought` are bought on the way and the rest
+  was in the tank at the start. Change the starting fuel with `start_fuel_miles`.
+- The plan buys only what the trip needs, so the truck arrives with an empty tank
+  (`fuel_left_at_finish_miles`).
+- Station price: 678 station ids are listed more than once (same address and city,
+  the name spelled slightly differently, prices usually a few cents apart). The
+  lowest price is used.
 - Station position: the CSV has no coordinates, so each station is placed at its
   city's Census coordinates. 96.9% of the 6,626 US stations are placed (207 small
   unincorporated places are not in the gazetteer and are skipped; the 620 Canadian
@@ -147,7 +172,11 @@ be driven (never runs dry, never overfills).
 - City-level station coordinates: a station in a big city can be a few miles from
   where the pin is. Geocoding the exit text ("I-44, EXIT 283") would fix it.
 - The OSRM demo server has no SLA; in production I'd self-host OSRM with US data.
-- Detours to stations are not added to the distance.
+- Detours to stations are not added to the distance. The stations are truck stops
+  at highway exits, so the real detour is small; the `offset_miles` in the response
+  mostly reflects the city-level coordinates.
+- No safety reserve: the cheapest plan reaches some stops with an empty tank. A
+  reserve would be a small change (plan with range minus reserve).
 - In-memory cache per process; Redis for several workers. PostGIS if the station
   list grows a lot.
 
@@ -166,5 +195,6 @@ routing/views.py            API + map view
 routing/templates/          Leaflet map
 tests/                      optimizer, geometry, API (routing mocked)
 data/                       fuel price CSV, us_places.csv (from Census gazetteer 2025)
+scripts/check_real_routes.py  planner vs exact solver on 11 real routes
 postman_collection.json     ready-made requests
 ```
