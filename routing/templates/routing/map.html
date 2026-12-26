@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fuel route{% if ok %}: {{ plan.start.label }} → {{ plan.finish.label }}{% endif %}</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    .panel { position: absolute; z-index: 1000; top: 12px; right: 12px; width: 320px; max-height: 85vh;
+             overflow: auto; background: #fff; border-radius: 8px; padding: 12px 14px;
+             box-shadow: 0 2px 10px rgba(0,0,0,.2); font-size: 13px; }
+    .panel h1 { font-size: 15px; margin: 0 0 6px; }
+    .panel table { width: 100%; border-collapse: collapse; }
+    .panel td { padding: 3px 0; border-bottom: 1px solid #eee; vertical-align: top; }
+    .num { text-align: right; white-space: nowrap; }
+    .total { font-size: 16px; font-weight: 600; margin: 6px 0 10px; }
+    .error { color: #b00020; }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  {% if ok %}
+    <h1>{{ plan.start.label }} → {{ plan.finish.label }}</h1>
+    <div>{{ plan.summary.distance_miles }} mi · {{ plan.summary.duration_hours }} h · {{ plan.summary.fuel_stops }} fuel stops</div>
+    <div class="total">Fuel cost: ${{ plan.summary.total_fuel_cost }} ({{ plan.summary.gallons_bought }} gal)</div>
+    <table>
+      {% for s in plan.fuel_stops %}
+      <tr>
+        <td>{{ s.order }}. {{ s.name }}<br><small>{{ s.city }}, {{ s.state }} · mile {{ s.mile_marker }}</small></td>
+        <td class="num">${{ s.price_per_gallon }}/gal<br><small>{{ s.gallons }} gal = ${{ s.cost }}</small></td>
+      </tr>
+      {% empty %}
+      <tr><td>No fuel stop needed: the trip fits in the starting tank.</td></tr>
+      {% endfor %}
+    </table>
+    <p><small>Starts with {{ plan.summary.start_fuel_miles }} mi of fuel · {{ plan.summary.tank_range_miles }} mi range · {{ plan.summary.miles_per_gallon }} mpg</small></p>
+  {% else %}
+    <h1>Could not plan this route</h1>
+    <p class="error">{{ error }}</p>
+  {% endif %}
+</div>
+{{ plan|json_script:"plan-data" }}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const plan = JSON.parse(document.getElementById("plan-data").textContent);
+  const map = L.map("map").setView([39.5, -98.35], 4);
+  // Esri World Street Map: free basemap tiles, no API key.
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 18, attribution: "Tiles &copy; Esri"
+  }).addTo(map);
+
+  if (plan.route) {
+    const layer = L.geoJSON(plan.route, {
+      style: { color: "#2563eb", weight: 4 },
+      pointToLayer: (f, latlng) => {
+        const p = f.properties;
+        if (p.kind === "fuel_stop") {
+          return L.circleMarker(latlng, { radius: 8, color: "#b45309", fillColor: "#f59e0b", fillOpacity: .9 })
+            .bindPopup(`<b>${p.order}. ${p.name}</b><br>${p.address}<br>${p.city}, ${p.state}<br>` +
+                       `$${p.price_per_gallon}/gal · ${p.gallons} gal · <b>$${p.cost}</b><br>mile ${p.mile_marker}`);
+        }
+        return L.marker(latlng).bindPopup(`<b>${p.kind === "start" ? "Start" : "Finish"}</b><br>${p.label}`);
+      },
+    }).addTo(map);
+    map.fitBounds(layer.getBounds(), { paddingTopLeft: [30, 30], paddingBottomRight: [360, 30] });
+  }
+</script>
+</body>
+</html>
