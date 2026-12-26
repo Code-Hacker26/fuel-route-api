@@ -294,7 +294,7 @@ class OsrmProviderTests(SimpleTestCase):
         body = {"code": "Ok", "routes": [{"geometry": "_p~iF~ps|U_ulLnnqC", "distance": 1609.344, "duration": 60}]}
         route = self.route(200, body)
         self.assertAlmostEqual(route.distance_miles, 1.0)
-        self.assertEqual(len(route.coords), 2)
+        self.assertEqual(route.coords.tolist(), [[38.5, -120.2], [40.7, -120.95]])
 
     def test_no_route_is_not_a_server_error(self):
         with self.assertRaises(NoRouteError):

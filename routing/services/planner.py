@@ -13,9 +13,9 @@ from django.core.cache import cache
 
 from . import geocoder
 from .corridor import densify, stations_along_route
-from .geo import downsample
+from .geo import simplify_line
 from .optimizer import NoFeasiblePlan, StationOnRoute, plan_fuel_stops
-from .providers import get_provider
+from .providers import METERS_PER_MILE, get_provider
 from .station_index import StationsNotLoaded, get_station_index
 
 
@@ -76,15 +76,16 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     # (start fuel, stop cost, corridor) for the same trip needs no new API call.
     route_key = _cache_key(start, finish, "route")
     route = cache.get(route_key)
-    routing_calls = 0
+    routing_calls, routing_ms = 0, 0.0
     if route is None:
         with _route_locks[hash(route_key) % len(_route_locks)]:
             route = cache.get(route_key)
             if route is None:
+                t_call = time.perf_counter()
                 route = get_provider().route(start, finish)  # the only external call
-                routing_calls = 1
+                routing_calls, routing_ms = 1, (time.perf_counter() - t_call) * 1000
+                route.outline = simplify_line(route.coords, _line_tolerance(route))  # once per route
                 cache.set(route_key, route, cfg["CACHE_TTL_SECONDS"])
-    t_route = time.perf_counter()
 
     # Plan on the same 0.1-mile grid the response reports, so the numbers a client
     # sees (distance, mile markers, fuel) always add up exactly.
@@ -108,7 +109,8 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
         exc.hint = _hint(exc.ways_out)
         exc.start, exc.finish = _place(start), _place(finish)
         exc.route = {"type": "FeatureCollection",
-                     "features": _route_features(start, finish, route) + [_gap_feature(line, exc)]}
+                     "features": _route_features(start, finish, route)
+                     + [_gap_feature(line, exc, _line_tolerance(route))]}
         raise
     # The absolute cheapest plan (no cost per stop), reported next to the chosen one
     # so the price of making fewer stops is visible. A few milliseconds.
@@ -129,7 +131,7 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     result = _build_response(start, finish, route, plan, cheapest, idx, len(candidates), corridor,
                              stop_cost, options)
     result["summary"]["computed_in_ms"] = round((time.perf_counter() - t0) * 1000, 1)
-    result["summary"]["routing_ms"] = round((t_route - t0) * 1000, 1)
+    result["summary"]["routing_ms"] = round(routing_ms, 1)
     result["summary"]["routing_calls"] = routing_calls
     cache.set(key, result, cfg["CACHE_TTL_SECONDS"])
     return result
@@ -176,12 +178,21 @@ def _place(location):
     return {"label": location.label, "lat": location.lat, "lng": location.lng}
 
 
+def _line_tolerance(route):
+    """How far (metres) the drawn line may stray from the road: 15 on a short trip, up to 100 coast to coast."""
+    return min(100.0, max(15.0, route.distance_miles * METERS_PER_MILE / 50_000))
+
+
+def _lng_lat(points):
+    """(lat, lng) rows -> GeoJSON [lng, lat] pairs."""
+    return np.round(points[:, ::-1], 5).tolist()
+
+
 def _route_features(start, finish, route):
     return [
         {
             "type": "Feature",
-            "geometry": {"type": "LineString",
-                         "coordinates": [[round(lng, 5), round(lat, 5)] for lat, lng in downsample(route.coords).tolist()]},
+            "geometry": {"type": "LineString", "coordinates": _lng_lat(route.outline)},
             "properties": {"kind": "route", "distance_miles": round(route.distance_miles, 1)},
         },
         _point(start.lat, start.lng, {"kind": "start", "label": start.label}),
@@ -189,16 +200,13 @@ def _route_features(start, finish, route):
     ]
 
 
-def _gap_feature(line, exc, max_points=400):
+def _gap_feature(line, exc, tolerance_m):
     """The stretch of the route the truck cannot cross, as its own line."""
-    inside = np.flatnonzero((line.mile >= exc.from_mile) & (line.mile <= exc.to_mile))
-    picked = inside[:: max(1, len(inside) // max_points)]
-    if len(inside) and picked[-1] != inside[-1]:
-        picked = np.append(picked, inside[-1])
+    inside = (line.mile >= exc.from_mile) & (line.mile <= exc.to_mile)
+    stretch = simplify_line(np.column_stack((line.lat[inside], line.lng[inside])), tolerance_m)
     return {
         "type": "Feature",
-        "geometry": {"type": "LineString",
-                     "coordinates": [[round(float(line.lng[i]), 5), round(float(line.lat[i]), 5)] for i in picked]},
+        "geometry": {"type": "LineString", "coordinates": _lng_lat(stretch)},
         "properties": {"kind": "gap", "from_mile": round(exc.from_mile, 1), "to_mile": round(exc.to_mile, 1)},
     }
 

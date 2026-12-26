@@ -3,7 +3,7 @@ from django.test import SimpleTestCase
 
 from routing.services import geocoder
 from routing.services.corridor import densify, stations_along_route
-from routing.services.geo import decode_polyline, haversine_miles, to_unit_xyz
+from routing.services.geo import decode_polyline, haversine_miles, simplify_line, to_unit_xyz
 from stations.management.commands.build_places import clean_name
 
 # Approximate downtown coordinates of well-known cities, from general knowledge.
@@ -103,6 +103,38 @@ class PolylineTests(SimpleTestCase):
         for cut_off in ("_p~iF", "_p~iF~ps|U_ulL", "_p~iF~ps|"):   # half a point, a number missing, mid-number
             with self.assertRaises(ValueError):
                 decode_polyline(cut_off)
+
+
+class SimplifyLineTests(SimpleTestCase):
+    def test_straight_road_keeps_few_points_and_a_corner_is_kept(self):
+        east = [(39.0, -100.0 + i * 0.001) for i in range(1000)]          # ~86 m steps, dead straight
+        north = [(39.0 + i * 0.001, -99.0) for i in range(1, 1000)]       # then a right angle
+        kept = simplify_line(east + north, tolerance_m=20).tolist()
+        self.assertLess(len(kept), 60)
+        self.assertEqual(kept[0], [39.0, -100.0])
+        self.assertEqual(kept[-1], [39.999, -99.0])
+        self.assertIn([39.0, -99.001], kept)                               # the corner
+
+    def test_every_dropped_point_stays_within_the_tolerance(self):
+        rng = np.random.default_rng(7)
+        # A winding road: heading drifts at random, ~100 m steps.
+        heading = np.cumsum(rng.normal(0, 0.08, 1500))
+        lat = 40.0 + np.cumsum(np.cos(heading)) * 0.0009
+        lng = -100.0 + np.cumsum(np.sin(heading)) * 0.0012
+        road = np.column_stack((lat, lng))
+        for tolerance in (15, 100):
+            kept = simplify_line(road, tolerance)
+            self.assertLess(len(kept), len(road) / 3)
+            # Distance from every original point to the nearest stretch of the thinned line, in metres.
+            scale = np.array([111_320.0, 111_320.0 * np.cos(np.radians(lat.mean()))])
+            p, a, b = road[:, None, :] * scale, kept[None, :-1, :] * scale, kept[None, 1:, :] * scale
+            along = np.clip(((p - a) * (b - a)).sum(-1) / np.maximum(((b - a) ** 2).sum(-1), 1e-9), 0, 1)
+            off = np.sqrt(((p - a - along[..., None] * (b - a)) ** 2).sum(-1)).min(axis=1)
+            self.assertLess(off.max(), tolerance * 1.05)
+
+    def test_tiny_lines_are_returned_as_they_are(self):
+        self.assertEqual(simplify_line([(39.0, -100.0), (39.5, -99.0)], 50).tolist(), [[39.0, -100.0], [39.5, -99.0]])
+        self.assertEqual(simplify_line(np.empty((0, 2)), 50).shape, (0, 2))
 
 
 class CorridorTests(SimpleTestCase):
