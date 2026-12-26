@@ -1,0 +1,57 @@
+{
+  "info": {
+    "name": "Fuel Route API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{"key": "base", "value": "http://localhost:8000"}],
+  "item": [
+    {
+      "name": "New York -> Los Angeles",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "url": "{{base}}/api/v1/route/",
+        "body": {"mode": "raw", "raw": "{\n  \"start\": \"New York, NY\",\n  \"finish\": \"Los Angeles, CA\"\n}"}
+      }
+    },
+    {
+      "name": "Chicago -> Houston, cheapest fuel only (stop_cost 0)",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "url": "{{base}}/api/v1/route/",
+        "body": {"mode": "raw", "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Houston, TX\",\n  \"stop_cost_usd\": 0\n}"}
+      }
+    },
+    {
+      "name": "Coordinates, half tank at start",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "url": "{{base}}/api/v1/route/",
+        "body": {"mode": "raw", "raw": "{\n  \"start\": {\"lat\": 47.6062, \"lng\": -122.3321},\n  \"finish\": \"Miami, FL\",\n  \"start_fuel_miles\": 250\n}"}
+      }
+    },
+    {
+      "name": "Bad input (unknown place)",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "url": "{{base}}/api/v1/route/",
+        "body": {"mode": "raw", "raw": "{\n  \"start\": \"Atlantis, ZZ\",\n  \"finish\": \"Dallas, TX\"\n}"}
+      }
+    },
+    {
+      "name": "GET with query params",
+      "request": {"method": "GET", "url": "{{base}}/api/v1/route/?start=Dallas, TX&finish=Denver, CO"}
+    },
+    {
+      "name": "Map (open in browser)",
+      "request": {"method": "GET", "url": "{{base}}/api/v1/route/map/?start=New York, NY&finish=Los Angeles, CA"}
+    },
+    {
+      "name": "Health",
+      "request": {"method": "GET", "url": "{{base}}/api/v1/health/"}
+    }
+  ]
+}

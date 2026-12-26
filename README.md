@@ -1,0 +1,157 @@
+# Fuel Route API
+
+Django API that takes a start and finish in the USA and returns the route, the
+cheapest places to fuel up along it (500-mile range), and the total fuel cost at
+10 miles per gallon.
+
+- **One routing API call per request** (OSRM, free, no key). Repeat requests: zero.
+- Station coordinates and input geocoding are done **offline** from the US Census
+  gazetteer, so nothing else touches the network.
+- Typical response: ~0.1 s for a 700-mile trip, ~0.9 s coast to coast (mostly the
+  routing call), ~15 ms when cached.
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt                      # Python 3.12+ (Django 6.1)
+python manage.py migrate
+python manage.py load_stations                       # CSV -> DB, ~2 s
+python manage.py runserver
+```
+
+Or with Docker: `docker compose up --build` (API on http://localhost:8000).
+
+Run the tests: `python manage.py test tests`
+
+## API
+
+### `POST /api/v1/route/`
+
+```bash
+curl -X POST http://localhost:8000/api/v1/route/ \
+  -H "Content-Type: application/json" \
+  -d '{"start": "New York, NY", "finish": "Los Angeles, CA"}'
+```
+
+| Field | Required | Notes |
+|---|---|---|
+| `start`, `finish` | yes | `"City, ST"`, `"City, State"`, `"lat,lng"` or `{"lat": .., "lng": ..}` |
+| `start_fuel_miles` | no | Fuel in the tank at the start, in miles. Default 500 (full tank). |
+| `stop_cost_usd` | no | Planning cost of one extra stop. Default 10. `0` = cheapest fuel, ignoring stops. |
+| `corridor_miles` | no | Max distance of a station from the route. Default 10. |
+
+`GET /api/v1/route/?start=...&finish=...` does the same with query parameters.
+
+Response (trimmed):
+
+```json
+{
+  "summary": {
+    "distance_miles": 2810.5, "duration_hours": 50.3, "fuel_stops": 6,
+    "gallons_bought": 231.05, "total_fuel_cost": 705.66,
+    "start_fuel_miles": 500.0, "stations_in_corridor": 449,
+    "routing_calls": 1, "cached": false, "computed_in_ms": 848.0
+  },
+  "fuel_stops": [
+    {"order": 1, "opis_id": 72445, "name": "SHEETZ #639", "address": "I-80 Exit 223",
+     "city": "Youngstown", "state": "OH", "lat": 41.099095, "lng": -80.645902,
+     "mile_marker": 396.1, "offset_miles": 3.8, "price_per_gallon": 3.059,
+     "arrive_fuel_miles": 103.9, "gallons": 35.71, "cost": 109.22}
+  ],
+  "route": {"type": "FeatureCollection", "features": ["route LineString + start/finish/stop Points"]},
+  "map_url": "/api/v1/route/map/?start=New+York%2C+NY&finish=Los+Angeles%2C+CA"
+}
+```
+
+`route` is GeoJSON (paste it into geojson.io). `map_url` opens a Leaflet map of the
+same plan, served from the cache, so it costs no extra routing call.
+
+Errors: `400` bad input or unknown place, `422` no feasible plan (a stretch longer
+than 500 miles without a station), `502` routing service failed.
+
+`GET /api/v1/health/` reports how many stations are loaded.
+
+## How it works
+
+```
+one-time:  CSV ──> keep US rows, one row per OPIS id (lowest price)
+               ──> City + State -> lat/lng from the Census gazetteer ──> SQLite
+
+request:   "City, ST" -> lat/lng (in memory)
+           ──> OSRM route (the only external call; cached)
+           ──> stations within 10 mi of the route + their mile marker (KD-tree)
+           ──> fuel plan (dynamic programming)
+           ──> JSON + GeoJSON (cached)
+```
+
+**Stations near the route** (`routing/services/corridor.py`). The full route
+geometry (~35k points coast to coast) is densified to ≤0.5-mile steps and put in a
+`scipy` KD-tree on unit-sphere coordinates, so distances are true great-circle
+distances with no map projection. Each station inside the route's bounding box
+gets its nearest route point: that gives its distance from the road and its mile
+marker. ~5 ms for 6.4k stations.
+
+**Choosing the stops** (`routing/services/optimizer.py`). The cheapest plan on a
+fixed route has a known structure (Khuller, Malekian & Mestre, *To fill or not to
+fill*): at every stop you either fill the tank or buy just enough to reach the next
+stop. So the fuel on arrival at a stop is 0 or "tank minus distance from the
+previous stop", which keeps a dynamic program small (O(n·k), k = stations per
+tank). The destination acts as a free station, so the truck never buys more than
+it needs to arrive.
+
+The pure cheapest plan makes a lot of tiny top-ups on long routes (15 stops New
+York to Los Angeles, some of 1-2 gallons). A truck stop costs real time, so the
+planner adds `stop_cost_usd` (default $10) per stop when choosing:
+
+| Route | stop_cost 0 | stop_cost 10 (default) |
+|---|---|---|
+| New York, NY → Los Angeles, CA | 15 stops, $698.63 | 6 stops, $705.66 |
+| Seattle, WA → Miami, FL | 17 stops, $838.74 | 7 stops, $846.67 |
+| Chicago, IL → Houston, TX | 5 stops, $167.83 | 2 stops, $168.68 |
+
+`total_fuel_cost` is always the real money spent on fuel; the stop cost only
+affects which stations are picked. The classic greedy algorithm is kept as
+`greedy_fuel_plan`, and the tests check on 500 random routes that the dynamic
+program with `stop_cost=0` costs exactly the same, and that every plan can actually
+be driven (never runs dry, never overfills).
+
+## Assumptions
+
+- The truck starts with a full tank (500 miles); change it with `start_fuel_miles`.
+  `total_fuel_cost` is the money spent at stops on this trip.
+- Station price: the CSV lists some stations several times; the lowest price is used.
+- Station position: the CSV has no coordinates, so each station is placed at its
+  city's Census coordinates. 96.9% of the 6,626 US stations are placed (207 small
+  unincorporated places are not in the gazetteer and are skipped; the 620 Canadian
+  rows are ignored).
+- "Near the route" = within 10 miles of it.
+- OSRM's public server uses a car profile. Set `ROUTING_PROVIDER=ors` and
+  `ORS_API_KEY` to use OpenRouteService's heavy-goods-vehicle profile instead.
+
+## Limitations / next steps
+
+- City-level station coordinates: a station in a big city can be a few miles from
+  where the pin is. Geocoding the exit text ("I-44, EXIT 283") would fix it.
+- The OSRM demo server has no SLA; in production I'd self-host OSRM with US data.
+- Detours to stations are not added to the distance.
+- In-memory cache per process; Redis for several workers. PostGIS if the station
+  list grows a lot.
+
+## Layout
+
+```
+config/                     settings (env-driven), urls
+stations/                   TruckStop model, load_stations / build_places commands
+routing/services/
+    geocoder.py             "City, ST" -> lat/lng from data/us_places.csv
+    providers.py            OSRM / OpenRouteService clients (one call each)
+    corridor.py             stations along the route + mile markers
+    optimizer.py            fuel plan (DP + classic greedy)
+    planner.py              ties it together, caching, response
+routing/views.py            API + map view
+routing/templates/          Leaflet map
+tests/                      optimizer, geometry, API (routing mocked)
+data/                       fuel price CSV, us_places.csv (from Census gazetteer 2025)
+postman_collection.json     ready-made requests
+```
