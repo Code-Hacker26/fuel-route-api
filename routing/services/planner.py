@@ -2,17 +2,19 @@
 
 import hashlib
 import json
+import math
 import threading
 import time
 from urllib.parse import urlencode
 
+import numpy as np
 from django.conf import settings
 from django.core.cache import cache
 
 from . import geocoder
 from .corridor import densify, stations_along_route
 from .geo import downsample
-from .optimizer import StationOnRoute, plan_fuel_stops
+from .optimizer import NoFeasiblePlan, StationOnRoute, plan_fuel_stops
 from .providers import get_provider
 from .station_index import StationsNotLoaded, get_station_index
 
@@ -88,13 +90,26 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     # sees (distance, mile markers, fuel) always add up exactly.
     total_miles = round(route.distance_miles, 1)
     line = densify(route.coords, total_miles=total_miles)
-    match = stations_along_route(line, idx.lat, idx.lng, idx.xyz, corridor)
-    candidates = [
-        StationOnRoute(ref=(int(i), float(off)), mile=min(round(float(mile), 1), total_miles),
-                       price=float(idx.price[i]))
-        for i, off, mile in zip(match.station_idx, match.offset_miles, match.mile_marker)
-    ]
-    plan = plan_fuel_stops(candidates, total_miles, tank, mpg, start_fuel, stop_cost)
+
+    def stations_within(miles):
+        match = stations_along_route(line, idx.lat, idx.lng, idx.xyz, miles)
+        return [
+            StationOnRoute(ref=(int(i), float(off)), mile=min(round(float(mile), 1), total_miles),
+                           price=float(idx.price[i]))
+            for i, off, mile in zip(match.station_idx, match.offset_miles, match.mile_marker)
+        ]
+
+    candidates = stations_within(corridor)
+    try:
+        plan = plan_fuel_stops(candidates, total_miles, tank, mpg, start_fuel, stop_cost)
+    except NoFeasiblePlan as exc:
+        # Say what would make the trip possible, and hand over the route so a map can show the gap.
+        exc.ways_out = _ways_out(exc, candidates, stations_within, total_miles, tank, mpg, start_fuel, corridor)
+        exc.hint = _hint(exc.ways_out)
+        exc.start, exc.finish = _place(start), _place(finish)
+        exc.route = {"type": "FeatureCollection",
+                     "features": _route_features(start, finish, route) + [_gap_feature(line, exc)]}
+        raise
     # The absolute cheapest plan (no cost per stop), reported next to the chosen one
     # so the price of making fewer stops is visible. A few milliseconds.
     cheapest = plan if stop_cost == 0 else plan_fuel_stops(
@@ -120,9 +135,49 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     return result
 
 
-def _build_response(start, finish, route, plan, cheapest, idx, n_candidates, corridor, stop_cost, options):
-    stops = []
-    features = [
+WIDER_CORRIDORS = (15.0, 20.0, 30.0, 50.0)  # miles; 50 is the most the API accepts
+
+
+def _ways_out(exc, candidates, stations_within, total_miles, tank, mpg, start_fuel, corridor):
+    """Options that would make an impossible trip possible: {"start_fuel_miles": .., "corridor_miles": ..}."""
+
+    def possible(stations, fuel):
+        try:
+            plan_fuel_stops(stations, total_miles, tank, mpg, fuel)
+            return True
+        except NoFeasiblePlan:
+            return False
+
+    ways = {}
+    if exc.from_mile == 0 and start_fuel < tank:        # stuck on the first leg: more fuel at the start?
+        needed = math.ceil(exc.to_mile * 10 - 1e-6) / 10
+        if needed <= tank and possible(candidates, needed):
+            ways["start_fuel_miles"] = needed
+    for wider in WIDER_CORRIDORS:                        # or stations a bit further from the route?
+        if wider > corridor and possible(stations_within(wider), start_fuel):
+            ways["corridor_miles"] = wider
+            break
+    return ways
+
+
+def _hint(ways):
+    fuel, wider = ways.get("start_fuel_miles"), ways.get("corridor_miles")
+    with_fuel = f"at least {_num(fuel)} miles of fuel at the start" if fuel else ""
+    with_corridor = f"stations up to {_num(wider)} miles from the route (corridor_miles={_num(wider)})" if wider else ""
+    if fuel and wider:
+        return f"It works with {with_fuel}, or with {with_corridor}."
+    if fuel or wider:
+        return f"It works with {with_fuel or with_corridor}."
+    return ("There is no station within 50 miles of that stretch either. Only US stations are loaded, "
+            "so a route through Canada or very remote country can have such a gap.")
+
+
+def _place(location):
+    return {"label": location.label, "lat": location.lat, "lng": location.lng}
+
+
+def _route_features(start, finish, route):
+    return [
         {
             "type": "Feature",
             "geometry": {"type": "LineString",
@@ -132,6 +187,25 @@ def _build_response(start, finish, route, plan, cheapest, idx, n_candidates, cor
         _point(start.lat, start.lng, {"kind": "start", "label": start.label}),
         _point(finish.lat, finish.lng, {"kind": "finish", "label": finish.label}),
     ]
+
+
+def _gap_feature(line, exc, max_points=400):
+    """The stretch of the route the truck cannot cross, as its own line."""
+    inside = np.flatnonzero((line.mile >= exc.from_mile) & (line.mile <= exc.to_mile))
+    picked = inside[:: max(1, len(inside) // max_points)]
+    if len(inside) and picked[-1] != inside[-1]:
+        picked = np.append(picked, inside[-1])
+    return {
+        "type": "Feature",
+        "geometry": {"type": "LineString",
+                     "coordinates": [[round(float(line.lng[i]), 5), round(float(line.lat[i]), 5)] for i in picked]},
+        "properties": {"kind": "gap", "from_mile": round(exc.from_mile, 1), "to_mile": round(exc.to_mile, 1)},
+    }
+
+
+def _build_response(start, finish, route, plan, cheapest, idx, n_candidates, corridor, stop_cost, options):
+    stops = []
+    features = _route_features(start, finish, route)
     for n, stop in enumerate(plan.stops, start=1):
         i, offset = stop.station.ref
         info = {
@@ -152,8 +226,8 @@ def _build_response(start, finish, route, plan, cheapest, idx, n_candidates, cor
     # Labels are "City, ST" or "lat,lng", both of which the API accepts back.
     params = urlencode({"start": start.label, "finish": finish.label, **options})
     return {
-        "start": {"label": start.label, "lat": start.lat, "lng": start.lng},
-        "finish": {"label": finish.label, "lat": finish.lat, "lng": finish.lng},
+        "start": _place(start),
+        "finish": _place(finish),
         "summary": {
             "distance_miles": round(route.distance_miles, 1),
             "duration_hours": round(route.duration_seconds / 3600, 1),

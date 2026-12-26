@@ -113,6 +113,23 @@
       }
     },
     {
+      "name": "Not enough fuel at the start (422 with a way out)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base}}/api/v1/route/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"New York, NY\",\n  \"finish\": \"Los Angeles, CA\",\n  \"start_fuel_miles\": 5\n}"
+        }
+      }
+    },
+    {
       "name": "GET with query params",
       "request": {
         "method": "GET",

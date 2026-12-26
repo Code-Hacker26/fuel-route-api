@@ -31,6 +31,8 @@
     .legend .pin { width: 18px; height: 18px; font-size: 10px; border-width: 1px; box-shadow: none; }
     .place-label { font-weight: 600; }
     .note { margin: -4px 0 10px; color: #4b5563; }
+    .retries { margin: 4px 0 10px; padding-left: 18px; }
+    .gap-key { display: inline-block; width: 22px; border-top: 4px dashed #dc2626; vertical-align: middle; }
     tr.stop { cursor: pointer; }
     tr.stop:hover td, tr.stop:focus td { background: #f3f4f6; }
     /* Phones: the panel becomes a sheet at the bottom so the map stays visible. */
@@ -75,7 +77,11 @@
     <p><small>Starts with {{ plan.summary.start_fuel_miles|floatformat:"-1" }} mi of fuel · {{ plan.summary.tank_range_miles|floatformat:"-1" }} mi range · {{ plan.summary.miles_per_gallon|floatformat:"-1" }} mpg</small></p>
   {% else %}
     <h1>Could not plan this route</h1>
+    {% if plan.start and plan.finish %}<div>{{ plan.start.label }} → {{ plan.finish.label }}</div>{% endif %}
     <p class="error">{{ error }}</p>
+    {% if plan.gap %}<p class="note"><span class="gap-key"></span> the stretch the truck cannot cross</p>{% endif %}
+    {% if retries %}<p>Try instead:</p>
+    <ul class="retries">{% for r in retries %}<li><a href="{{ r.url }}">{{ r.label }}</a></li>{% endfor %}</ul>{% endif %}
     {% if fixes %}<p>Show the route for:
       {% for f in fixes %}<a href="{{ f.url }}">{{ f.label }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
   {% endif %}
@@ -101,7 +107,10 @@
   const stopMarkers = {};
   if (plan.route) {
     const layer = L.geoJSON(plan.route, {
-      style: { color: "#2563eb", weight: 4 },
+      // Blue = the route; dashed red = a stretch the truck cannot cross (only on an error).
+      style: (f) => f.properties.kind === "gap"
+        ? { color: "#dc2626", weight: 7, dashArray: "4 10" }
+        : { color: "#2563eb", weight: 4 },
       pointToLayer: (f, latlng) => {
         const p = f.properties;
         if (p.kind === "fuel_stop") {

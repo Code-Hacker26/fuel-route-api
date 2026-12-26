@@ -76,7 +76,38 @@ class RouteApiTests(TestCase):
     def test_low_start_fuel_is_explained(self):
         resp = self.post(start_fuel_miles=20)
         self.assertEqual(resp.status_code, 422)
-        self.assertIn("starts with 20 miles of fuel", resp.json()["detail"])
+        body = resp.json()
+        self.assertIn("starts with 20 miles of fuel", body["detail"])
+        # ... and it says how much fuel would be enough, which then really works.
+        enough = body["try"]["start_fuel_miles"]
+        self.assertIn(f"at least {enough:g} miles of fuel", body["detail"])
+        self.assertEqual(body["gap"], {"from_mile": 0.0, "to_mile": enough})
+        self.assertEqual(self.post(start_fuel_miles=enough).status_code, 200)
+        self.assertEqual(self.post(start_fuel_miles=enough - 0.1).status_code, 422)
+        # The route is included, with the stretch that cannot be crossed as its own line.
+        kinds = [f["properties"]["kind"] for f in body["route"]["features"]]
+        self.assertEqual(kinds, ["route", "start", "finish", "gap"])
+        self.assertEqual(FakeProvider.calls, 1)                        # retries reuse the cached route
+
+    def test_gap_that_a_wider_corridor_closes(self):
+        TruckStop.objects.filter(opis_id__in=[2, 3]).delete()
+        # 12 miles north of the road: outside the default 10-mile corridor, inside 15.
+        TruckStop.objects.create(opis_id=9, name="Off route", address="US-36", city="Y", state="KS",
+                                 retail_price="3.20", lat=39.174, lng=-96.0, geocode_source="place")
+        reset_station_index()
+        resp = self.post()
+        self.assertEqual(resp.status_code, 422)
+        self.assertEqual(resp.json()["try"], {"corridor_miles": 15.0})
+        self.assertIn("corridor_miles=15", resp.json()["detail"])
+        self.assertEqual(self.post(corridor_miles=15).status_code, 200)
+
+    def test_impossible_trip_page_offers_retries(self):
+        page = self.client.get("/api/v1/route/map/", {"start": "39.0,-104.0", "finish": "39.0,-91.0",
+                                                      "start_fuel_miles": "20"})
+        self.assertEqual(page.status_code, 422)
+        self.assertContains(page, "Try instead", status_code=422)
+        self.assertContains(page, "Start with ", status_code=422)
+        self.assertContains(page, '"kind": "gap"', status_code=422)
 
     def test_repeat_request_is_cached(self):
         self.post()
@@ -129,6 +160,8 @@ class RouteApiTests(TestCase):
         resp = self.post()
         self.assertEqual(resp.status_code, 422)
         self.assertEqual(resp.json()["error"], "no_feasible_plan")
+        self.assertEqual(resp.json()["try"], {})                       # nothing within 50 miles either
+        self.assertIn("no station within 50 miles", resp.json()["detail"])
 
     def test_stations_not_loaded(self):
         TruckStop.objects.all().delete()

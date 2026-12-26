@@ -47,8 +47,15 @@ def _run(data):
         return {"error": "location_not_found", "field": getattr(exc, "field", None), "detail": str(exc),
                 "suggestions": exc.suggestions}, 400
     except NoFeasiblePlan as exc:
-        return {"error": "no_feasible_plan", "detail": str(exc),
-                "gap": {"from_mile": round(exc.from_mile, 1), "to_mile": round(exc.to_mile, 1)}}, 422
+        # "try" lists option values that would make the trip possible; "route" lets a
+        # client draw the route and the stretch that cannot be crossed.
+        body = {"error": "no_feasible_plan", "detail": " ".join(filter(None, [str(exc), getattr(exc, "hint", "")])),
+                "gap": {"from_mile": round(exc.from_mile, 1), "to_mile": round(exc.to_mile, 1)},
+                "try": getattr(exc, "ways_out", {})}
+        for extra in ("start", "finish", "route"):
+            if hasattr(exc, extra):
+                body[extra] = getattr(exc, extra)
+        return body, 422
     except StationsNotLoaded as exc:
         return {"error": "stations_not_loaded", "detail": str(exc)}, status.HTTP_503_SERVICE_UNAVAILABLE
     except NoRouteError as exc:
@@ -82,11 +89,19 @@ def route_map(request):
         {"label": label, "url": f"{reverse('route-map')}?{urlencode({**query, body['field']: label})}"}
         for label in body.get("suggestions") or [] if body.get("field")
     ]
+    # One-click retries for a trip that is impossible as asked (see "try" in the API answer).
+    retry_labels = {"start_fuel_miles": "Start with {} miles of fuel",
+                    "corridor_miles": "Use stations up to {} miles from the route"}
+    retries = [
+        {"label": retry_labels[option].format(f"{value:g}"),
+         "url": f"{reverse('route-map')}?{urlencode({**query, option: f'{value:g}'})}"}
+        for option, value in (body.get("try") or {}).items()
+    ]
     cheapest_url = f"{reverse('route-map')}?{urlencode({**query, 'stop_cost_usd': 0})}"
     return render(
         request, "routing/map.html",
         {"plan": body, "ok": code == 200, "error": body.get("detail"),
-         "fixes": fixes, "cheapest_url": cheapest_url},
+         "fixes": fixes, "retries": retries, "cheapest_url": cheapest_url},
         status=code,
     )
 

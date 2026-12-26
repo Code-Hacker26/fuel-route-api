@@ -1,5 +1,7 @@
 # Fuel Route API
 
+[![CI](https://github.com/Code-Hacker26/fuel-route-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Code-Hacker26/fuel-route-api/actions/workflows/ci.yml)
+
 Django API that takes a start and finish in the USA and returns the route, the
 cheapest places to fuel up along it (500-mile range), and the total fuel cost at
 10 miles per gallon.
@@ -89,6 +91,19 @@ Every error is JSON with an `error` code and a readable `detail`:
 Wrong method, wrong content type and unexpected failures use the same shape
 (`method_not_allowed`, `unsupported_media_type`, `server_error`). URLs work with or
 without the trailing slash.
+
+A trip that cannot be done as asked says what would make it possible. `try` holds
+option values that work (checked, not guessed), and `route` carries the route with
+the stretch that cannot be crossed, which the map page draws in red with one-click
+retry links:
+
+```json
+{"error": "no_feasible_plan",
+ "detail": "The truck starts with 5 miles of fuel, but the first fuel station on the route is 9 miles away. It works with at least 9 miles of fuel at the start, or with stations up to 30 miles from the route (corridor_miles=30).",
+ "gap": {"from_mile": 0.0, "to_mile": 9.0},
+ "try": {"start_fuel_miles": 9.0, "corridor_miles": 30.0},
+ "route": {"type": "FeatureCollection", "features": ["route, start, finish and the gap"]}}
+```
 
 An unknown place comes with suggestions: close spellings in the same state first, then the same name
 in other states, biggest first:
@@ -188,9 +203,14 @@ making fewer stops is visible: 1% or less on the routes above. Send
 
 ## Limitations / next steps
 
+- Fuel tax. Fleets pay diesel tax by the miles driven in each state (IFTA), with
+  credit for the tax already paid at the pump. So the price that really matters at
+  a station is the pump price minus that state's tax. With a table of state rates
+  the planner would minimise that net cost; only the price per station changes,
+  the algorithm stays the same.
 - US stations only. If the route cuts through Canada (northern Maine to the
   Midwest, anything to Alaska), the Canadian stretch has no stations and the API
-  reports the gap instead of a plan.
+  reports the gap (and whether a wider corridor would close it) instead of a plan.
 - Coordinates given as `lat,lng` must be inside a bounding box and within 50 miles
   of a US place. That rejects the sea and most of Canada and Mexico, but not towns
   right across the border.
