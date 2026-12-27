@@ -27,8 +27,16 @@ jobs:
         run: |
           for i in $(seq 1 20); do curl -sf localhost:8000/api/v1/health/ && break; sleep 1; done
           curl -sf localhost:8000/api/v1/health/
-          curl -sf -X POST localhost:8000/api/v1/route/ -H "Content-Type: application/json" \
-            -d '{"start": "Chicago, IL", "finish": "Houston, TX"}' | python3 -c "import json,sys; s=json.load(sys.stdin)['summary']; print(s); assert s['fuel_stops'] >= 1"
+          # The route call needs the public routing server, which sometimes answers 502
+          # for a few seconds: try up to 6 times before calling it a failure.
+          for i in $(seq 1 6); do
+            curl -s -o route.json -w "%{http_code}\n" -X POST localhost:8000/api/v1/route/ \
+              -H "Content-Type: application/json" \
+              -d '{"start": "Chicago, IL", "finish": "Houston, TX"}' | tee code.txt
+            [ "$(cat code.txt)" = "502" ] || break
+            sleep 20
+          done
+          python3 -c "import json; s=json.load(open('route.json'))['summary']; print(s); assert s['fuel_stops'] >= 1 and s['lowest_fuel_miles'] >= 25"
       - name: Container logs
         if: always()
         run: docker logs api
