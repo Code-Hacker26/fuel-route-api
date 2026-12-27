@@ -197,8 +197,9 @@ using the reserve, the API does not quietly plan it; it answers 422 and says so:
   routes, with and without a stop cost and with different starting fuel, both give
   the same optimum.
 - On real routes. `python scripts/check_real_routes.py` runs that comparison on 11
-  routes (up to 449 stations each), with the detours counted and with and without
-  the reserve.
+  routes (up to 449 stations each), with the detours counted, in 6 settings (with
+  and without the reserve, full and half tank, with and without a stop cost): all
+  66 plans match the exact optimum to the cent.
 - Against the classic greedy algorithm (kept as `greedy_fuel_plan`): same cost on
   500 random routes with `stop_cost=0`. Every plan is also "driven" in the tests to
   check it never runs dry and never overfills.
