@@ -9,6 +9,8 @@ cheapest places to fuel up along it (500-mile range), and the total fuel cost at
 - **One routing API call per request** (OSRM, free, no key). Repeat requests: zero.
 - Station coordinates and input geocoding are done **offline** from the US Census
   gazetteer, so nothing else touches the network.
+- Plans a driver can count on: the way to each pump and back is counted in the
+  fuel, and the truck never goes below a 25-mile reserve.
 - Typical response: ~50 ms for a 700-mile trip, ~0.15 s coast to coast (about 45 ms
   is this code, the rest is the routing call), ~5 ms when cached.
 
@@ -45,6 +47,7 @@ curl -X POST http://localhost:8000/api/v1/route/ \
 | `start`, `finish` | yes | `"City, ST"`, `"City, State"`, `"lat,lng"` or `{"lat": .., "lng": ..}` |
 | `start_fuel_miles` | no | Fuel in the tank at the start, in miles. Default 500 (full tank). |
 | `stop_cost_usd` | no | Planning cost of one extra stop. Default 10. `0` = cheapest fuel, ignoring stops. |
+| `reserve_miles` | no | Fuel the plan never uses, in miles. Default 25. `0` = plan down to an empty tank. |
 | `corridor_miles` | no | Max distance of a station from the route. Default 10. |
 
 `GET /api/v1/route/?start=...&finish=...` does the same with query parameters.
@@ -54,17 +57,19 @@ Response (trimmed):
 ```json
 {
   "summary": {
-    "distance_miles": 2810.5, "duration_hours": 50.3, "fuel_stops": 6,
-    "gallons_bought": 231.05, "total_fuel_cost": 705.66, "avg_price_per_gallon": 3.054,
-    "cheapest_possible_cost": 698.63, "cheapest_possible_stops": 15,
+    "distance_miles": 2810.5, "duration_hours": 50.3, "fuel_stops": 7,
+    "gallons_bought": 237.83, "total_fuel_cost": 732.25, "avg_price_per_gallon": 3.079,
+    "cheapest_possible_cost": 727.13, "cheapest_possible_stops": 11,
+    "detour_miles": 42.8, "miles_driven": 2853.3,
+    "reserve_miles": 25.0, "lowest_fuel_miles": 25.0, "fuel_left_at_finish_miles": 25.0,
     "start_fuel_miles": 500.0, "stations_in_corridor": 449,
     "routing_calls": 1, "cached": false, "computed_in_ms": 138.5
   },
   "fuel_stops": [
     {"order": 1, "opis_id": 72445, "name": "SHEETZ #639", "address": "I-80 Exit 223",
      "city": "Youngstown", "state": "OH", "lat": 41.099095, "lng": -80.645902,
-     "mile_marker": 396.1, "offset_miles": 3.8, "price_per_gallon": 3.059,
-     "arrive_fuel_miles": 103.9, "gallons": 35.71, "cost": 109.22}
+     "mile_marker": 396.1, "offset_miles": 3.8, "detour_miles": 9.8, "price_per_gallon": 3.059,
+     "arrive_fuel_miles": 99.0, "gallons": 40.1, "cost": 122.67}
   ],
   "route": {"type": "FeatureCollection", "features": ["route LineString + start/finish/stop Points"]},
   "map_url": "/api/v1/route/map/?start=New+York%2C+NY&finish=Los+Angeles%2C+CA"
@@ -99,9 +104,9 @@ retry links:
 
 ```json
 {"error": "no_feasible_plan",
- "detail": "The truck starts with 5 miles of fuel, but the first fuel station on the route is 9 miles away. It works with at least 9 miles of fuel at the start, or with stations up to 30 miles from the route (corridor_miles=30).",
+ "detail": "The truck starts with 5 miles of fuel, but the first fuel station on the route is 9 miles away. The plan also needs 2 more miles to leave the route for the pump and 25 miles kept in reserve. It works with at least 36 miles of fuel at the start.",
  "gap": {"from_mile": 0.0, "to_mile": 9.0},
- "try": {"start_fuel_miles": 9.0, "corridor_miles": 30.0},
+ "try": {"start_fuel_miles": 36.0},
  "route": {"type": "FeatureCollection", "features": ["route, start, finish and the gap"]}}
 ```
 
@@ -122,7 +127,7 @@ city suggestions).
 ## How it works
 
 ```
-one-time:  CSV ──> keep US rows, one row per OPIS id (lowest price)
+one-time:  CSV ──> keep US rows, one row per OPIS id (highest listed price)
                ──> City + State -> lat/lng from the Census gazetteer ──> SQLite
 
 request:   "City, ST" -> lat/lng (in memory)
@@ -153,9 +158,9 @@ planner adds `stop_cost_usd` (default $10) per stop when choosing:
 
 | Route | stop_cost 0 | stop_cost 10 (default) |
 |---|---|---|
-| New York, NY → Los Angeles, CA | 15 stops, $698.63 | 6 stops, $705.66 |
-| Seattle, WA → Miami, FL | 17 stops, $838.73 | 7 stops, $846.65 |
-| Chicago, IL → Houston, TX | 5 stops, $167.83 | 2 stops, $168.68 |
+| New York, NY → Los Angeles, CA | 11 stops, $727.13 | 7 stops, $732.25 |
+| Seattle, WA → Miami, FL | 12 stops, $862.03 | 7 stops, $867.97 |
+| Chicago, IL → Houston, TX | 4 stops, $179.46 | 2 stops, $180.01 |
 
 `total_fuel_cost` is always the real money spent on fuel; the stop cost only
 affects which stations are picked. Every response also reports the absolute
@@ -163,23 +168,46 @@ cheapest plan (`cheapest_possible_cost`, `cheapest_possible_stops`), so the pric
 making fewer stops is visible: 1% or less on the routes above. Send
 `"stop_cost_usd": 0` to get that plan itself.
 
+**Possible is not the same as safe to promise.** A plan that works only if nothing
+goes wrong is not one a driver should count on, so the planner counts two things
+the textbook problem leaves out:
+
+- *The way to the pump.* A station is `offset_miles` from the route in a straight
+  line. Stopping there means driving that distance by road, there and back
+  (straight line x 1.3, both ways: `detour_miles`). The planner burns that fuel,
+  `arrive_fuel_miles` is the fuel at the pump after the way in, and a station far
+  from the road has to be cheaper by enough to pay for the drive. New York to Los
+  Angeles: 43 miles of detours over 7 stops.
+- *A reserve.* The cheapest plan on paper reaches pumps with 0.0 miles left. By
+  default the plan keeps 25 miles untouched (`reserve_miles`): the truck reaches
+  every pump and the finish with at least that much. `lowest_fuel_miles` reports
+  the tightest moment of the trip.
+
+Both cost money and the response shows how much: the reserve adds about $5 to $11
+on the routes above (compare with `"reserve_miles": 0`). When a trip works only by
+using the reserve, the API does not quietly plan it; it answers 422 and says so:
+"The truck can make it only by using its 25-mile reserve (reserve_miles=0)".
+
 **Is it really the cheapest?** Checked three ways:
 
 - Against an exact solver. `tests/test_optimizer.py` solves the same problem as a
   mixed-integer program (SciPy / HiGHS) that only knows the physics (tank between
-  empty and full, must arrive), not the shortcut the dynamic program uses. On random
+  the reserve and full, a stop costs the way to the pump and back, must arrive),
+  not the shortcut the dynamic program uses. On random
   routes, with and without a stop cost and with different starting fuel, both give
   the same optimum.
 - On real routes. `python scripts/check_real_routes.py` runs that comparison on 11
-  routes (up to 449 stations each) in 4 settings: all 44 plans match the exact
-  optimum to the cent.
+  routes (up to 449 stations each), with the detours counted and with and without
+  the reserve.
 - Against the classic greedy algorithm (kept as `greedy_fuel_plan`): same cost on
   500 random routes with `stop_cost=0`. Every plan is also "driven" in the tests to
   check it never runs dry and never overfills.
 
 **Why not Dijkstra?** The plan is a shortest path through states (stop, fuel on
 arrival), so a graph search finds it too. `python scripts/compare_planners.py`
-solves real routes five ways. New York to Los Angeles, 449 stations:
+solves real routes five ways (on the plain route line, without detours or a
+reserve, so all five solve the same textbook problem). New York to Los Angeles,
+449 stations:
 
 | Method | Time | Result |
 |---|---|---|
@@ -238,11 +266,15 @@ Two things came out of profiling:
   `total_fuel_cost` is the money spent at the stops; the trip burns
   `gallons_used_trip`, of which `gallons_bought` are bought on the way and the rest
   was in the tank at the start. Change the starting fuel with `start_fuel_miles`.
-- The plan buys only what the trip needs, so the truck arrives with an empty tank
-  (`fuel_left_at_finish_miles`).
-- Station price: 678 station ids are listed more than once (same address and city,
-  the name spelled slightly differently, prices usually a few cents apart). The
-  lowest price is used.
+- The plan buys only what the trip needs plus the reserve, so the truck arrives with
+  25 miles left (`fuel_left_at_finish_miles`), or empty with `reserve_miles=0`.
+- Station price: 597 station ids are listed with more than one price (same address
+  and city, the name spelled slightly differently; typically 9 cents apart, up to 90).
+  The file does not say which row is current, so the highest is used: the driver
+  never pays more per gallon than the plan says.
+- Detour to a pump = straight-line distance from the route x 1.3 (`DETOUR_FACTOR`),
+  each way. Station positions are city centres (next point), so this is an estimate
+  on the safe side: a truck stop at the exit is usually closer than its city's centre.
 - Station position: the CSV has no coordinates, so each station is placed at its
   city's Census coordinates. 97.3% of the 6,626 US stations are placed (177 are in
   small unincorporated places that are not in the gazetteer and are skipped; the
@@ -271,11 +303,12 @@ Two things came out of profiling:
 - City-level station coordinates: a station in a big city can be a few miles from
   where the pin is. Geocoding the exit text ("I-44, EXIT 283") would fix it.
 - The OSRM demo server has no SLA; in production I'd self-host OSRM with US data.
-- Detours to stations are not added to the distance. The stations are truck stops
-  at highway exits, so the real detour is small; the `offset_miles` in the response
-  mostly reflects the city-level coordinates.
-- No safety reserve: the cheapest plan reaches some stops with an empty tank. A
-  reserve would be a small change (plan with range minus reserve).
+- The detour is an estimate (see Assumptions). With real station coordinates the
+  same code would use the true distance to each pump.
+- `duration_hours` is driving time on the route; time at the pumps and on the
+  detours is not added.
+- One fuel economy for the whole trip (10 mpg). Hills, load and weather change it;
+  the reserve is what covers that today.
 - In-memory cache and station arrays per process, so the Docker image runs one
   gunicorn process with threads, and the server needs a restart after
   `load_stations`. Redis for several workers; PostGIS if the station list grows a lot.

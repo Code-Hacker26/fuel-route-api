@@ -2,7 +2,7 @@
 
     python manage.py load_stations [--csv data/fuel-prices-for-be-assessment.csv]
 
-Steps: read CSV -> keep US states -> one row per OPIS id (lowest price) ->
+Steps: read CSV -> keep US states -> one row per OPIS id (highest price) ->
 geocode City + State offline -> replace the table in one transaction.
 """
 
@@ -30,7 +30,10 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         rows = 0
         non_us = 0
-        cheapest = {}  # opis_id -> row with the lowest price
+        # About 600 stations appear more than once with different prices (typically 9 cents
+        # apart, up to 90). The file does not say which row is current, so plan with the
+        # highest: the driver then never pays more per gallon than the plan says.
+        cheapest = {}  # opis_id -> the row to keep
         with open(opts["csv"], newline="", encoding="utf-8-sig") as f:
             for row in csv.DictReader(f):
                 rows += 1
@@ -40,7 +43,7 @@ class Command(BaseCommand):
                     continue
                 opis_id = int(row["OPIS Truckstop ID"])
                 price = Decimal(row["Retail Price"])
-                if opis_id not in cheapest or price < cheapest[opis_id]["price"]:
+                if opis_id not in cheapest or price > cheapest[opis_id]["price"]:
                     cheapest[opis_id] = {**row, "price": price}
 
         sources = {"place": 0, "cousub": 0}
@@ -73,7 +76,7 @@ class Command(BaseCommand):
 
         total = len(cheapest)
         self.stdout.write(f"CSV rows: {rows:,}  (non-US rows skipped: {non_us:,})")
-        self.stdout.write(f"Unique US stations (lowest price kept): {total:,}")
+        self.stdout.write(f"Unique US stations (highest listed price kept): {total:,}")
         self.stdout.write(
             f"Geocoded: {len(stops):,} ({len(stops) / total:.1%}) "
             f"- city/town {sources['place']:,}, township {sources['cousub']:,}"

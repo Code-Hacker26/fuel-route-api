@@ -52,8 +52,46 @@ class RouteApiTests(TestCase):
         self.assertEqual(data["summary"]["routing_calls"], 1)
         self.assertEqual(data["summary"]["fuel_stops"], 1)
         self.assertEqual(data["fuel_stops"][0]["opis_id"], 2)          # the cheapest one in range
-        self.assertAlmostEqual(data["summary"]["total_fuel_cost"], 20 * 3.10, places=2)
+        # 700 miles on a 500-mile tank: 200 miles to buy, plus the 25-mile reserve.
+        self.assertAlmostEqual(data["summary"]["total_fuel_cost"], 22.5 * 3.10, places=2)
+        self.assertEqual(data["summary"]["reserve_miles"], 25)
+        self.assertEqual(data["summary"]["fuel_left_at_finish_miles"], 25)
+        self.assertEqual(data["summary"]["lowest_fuel_miles"], 25)
         self.assertEqual(data["route"]["type"], "FeatureCollection")
+
+    def test_without_a_reserve_the_plan_runs_down_to_empty(self):
+        data = self.post(reserve_miles=0).json()
+        self.assertAlmostEqual(data["summary"]["total_fuel_cost"], 20 * 3.10, places=2)
+        self.assertEqual(data["summary"]["fuel_left_at_finish_miles"], 0)
+        self.assertEqual(data["summary"]["lowest_fuel_miles"], 0)
+        self.assertIn("reserve_miles=0", data["map_url"])              # the map shows this same plan
+
+    def test_station_off_the_route_costs_the_way_there_and_back(self):
+        TruckStop.objects.filter(opis_id__in=[1, 2, 3]).delete()
+        # 6 miles north of the road, about 270 miles in.
+        TruckStop.objects.create(opis_id=8, name="Off route", address="US-36", city="Y", state="KS",
+                                 retail_price="3.00", lat=39.087, lng=-99.0, geocode_source="place")
+        reset_station_index()
+        data = self.post().json()
+        stop = data["fuel_stops"][0]
+        self.assertAlmostEqual(stop["offset_miles"], 6.0, delta=0.1)
+        self.assertAlmostEqual(stop["detour_miles"], 2 * 6.0 * 1.3, delta=0.3)     # there and back, by road
+        # Fuel at the pump = full tank - road miles - the way in.
+        self.assertAlmostEqual(stop["arrive_fuel_miles"], 500 - stop["mile_marker"] - stop["detour_miles"] / 2,
+                               places=1)
+        summary = data["summary"]
+        self.assertAlmostEqual(summary["miles_driven"], summary["distance_miles"] + stop["detour_miles"], places=1)
+        self.assertAlmostEqual(summary["gallons_bought"],
+                               (summary["miles_driven"] + 25 - 500) / 10, places=2)
+
+    def test_trip_that_only_works_on_the_reserve_says_so(self):
+        # 170 miles of fuel reaches the first station (about mile 161) only by using the reserve.
+        body = self.post(start_fuel_miles=170).json()
+        self.assertEqual(body["error"], "no_feasible_plan")
+        self.assertIn("25 miles kept in reserve", body["detail"])
+        self.assertIn("only by using its 25-mile reserve", body["detail"])
+        self.assertEqual(body["try"]["reserve_miles"], 0)
+        self.assertEqual(self.post(start_fuel_miles=170, reserve_miles=0).status_code, 200)
 
     def test_reports_the_cheapest_possible_plan_for_comparison(self):
         # The comparison fields must be exactly what a stop_cost_usd=0 request returns,
@@ -81,7 +119,9 @@ class RouteApiTests(TestCase):
         # ... and it says how much fuel would be enough, which then really works.
         enough = body["try"]["start_fuel_miles"]
         self.assertIn(f"at least {enough:g} miles of fuel", body["detail"])
-        self.assertEqual(body["gap"], {"from_mile": 0.0, "to_mile": enough})
+        # Enough = the road to the first station plus the 25 miles the plan keeps in reserve.
+        self.assertEqual(body["gap"], {"from_mile": 0.0, "to_mile": enough - 25})
+        self.assertIn("25 miles kept in reserve", body["detail"])
         self.assertEqual(self.post(start_fuel_miles=enough).status_code, 200)
         self.assertEqual(self.post(start_fuel_miles=enough - 0.1).status_code, 422)
         # The route is included, with the stretch that cannot be crossed as its own line.
@@ -226,7 +266,7 @@ class RouteApiTests(TestCase):
         # be sent to a station to buy a hundredth of a gallon.
         short = Route([(39.0, -104.0 + i * 0.5) for i in range(12)], 300.04, 5 * 3600, "fake")
         with mock.patch.object(FakeProvider, "route", return_value=short):
-            data = self.post(start_fuel_miles=300).json()
+            data = self.post(start_fuel_miles=300, reserve_miles=0).json()
         self.assertEqual(data["summary"]["distance_miles"], 300.0)
         self.assertEqual(data["fuel_stops"], [])
         self.assertEqual(data["summary"]["total_fuel_cost"], 0)

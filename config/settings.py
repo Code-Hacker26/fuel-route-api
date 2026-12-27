@@ -104,6 +104,12 @@ FUEL_ROUTE = {
     # Planning cost of one extra stop (driver time, getting off the highway), USD.
     # Only used to choose stops; the response reports the real fuel money. 0 = cheapest fuel only.
     "STOP_COST_USD": float(os.environ.get("STOP_COST_USD", 10)),
+    # Fuel the plan never uses: the truck reaches every pump and the finish with at
+    # least this many miles left. 0 = plan down to an empty tank.
+    "RESERVE_MILES": float(os.environ.get("RESERVE_MILES", 25)),
+    # A station's distance from the route is measured in a straight line; roads are
+    # longer. Miles driven to the pump = straight-line miles x this factor, each way.
+    "DETOUR_FACTOR": float(os.environ.get("DETOUR_FACTOR", 1.3)),
     # Routing provider: "osrm" (no key needed) or "ors" (OpenRouteService, needs ORS_API_KEY).
     "PROVIDER": os.environ.get("ROUTING_PROVIDER", "osrm"),
     "OSRM_URL": os.environ.get("OSRM_URL", "https://router.project-osrm.org"),

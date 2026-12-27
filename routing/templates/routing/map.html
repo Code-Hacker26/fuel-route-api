@@ -68,14 +68,15 @@
     <table>
       {% for s in plan.fuel_stops %}
       <tr class="stop" data-order="{{ s.order }}" tabindex="0" title="Show this stop on the map">
-        <td>{{ s.order }}. {{ s.name }}<br><small>{{ s.city }}, {{ s.state }} · mile {{ s.mile_marker }}</small></td>
+        <td>{{ s.order }}. {{ s.name }}<br><small>{{ s.city }}, {{ s.state }} · mile {{ s.mile_marker }}<br>arrive with {{ s.arrive_fuel_miles|floatformat:"-1" }} mi of fuel{% if s.detour_miles %} · about {{ s.detour_miles|floatformat:"-1" }} mi off the route and back{% endif %}</small></td>
         <td class="num">${{ s.price_per_gallon|floatformat:3 }}/gal<br><small>{{ s.gallons|floatformat:2 }} gal = ${{ s.cost|floatformat:2 }}</small></td>
       </tr>
       {% empty %}
       <tr><td>No fuel stop needed: the trip fits in the starting tank.</td></tr>
       {% endfor %}
     </table>
-    <p><small>Starts with {{ plan.summary.start_fuel_miles|floatformat:"-1" }} mi of fuel · {{ plan.summary.tank_range_miles|floatformat:"-1" }} mi range · {{ plan.summary.miles_per_gallon|floatformat:"-1" }} mpg</small></p>
+    <p><small>Starts with {{ plan.summary.start_fuel_miles|floatformat:"-1" }} mi of fuel · {{ plan.summary.tank_range_miles|floatformat:"-1" }} mi range · {{ plan.summary.miles_per_gallon|floatformat:"-1" }} mpg<br>
+      Lowest fuel on the trip: {{ plan.summary.lowest_fuel_miles|floatformat:"-1" }} mi{% if plan.summary.reserve_miles %} ({{ plan.summary.reserve_miles|floatformat:"-1" }} mi kept in reserve){% else %} (no reserve kept){% endif %}{% if plan.summary.detour_miles %} · {{ plan.summary.detour_miles|floatformat:"-1" }} mi of detours to the pumps are counted{% endif %}</small></p>
   {% else %}
     <h1>Could not plan this route</h1>
     {% if plan.start and plan.finish %}<div>{{ plan.start.label }} → {{ plan.finish.label }}</div>{% endif %}
@@ -117,7 +118,8 @@
         if (p.kind === "fuel_stop") {
           return stopMarkers[p.order] = L.marker(latlng, { icon: pin("stop", p.order, 22) })
             .bindPopup(`<b>${p.order}. ${esc(p.name)}</b><br>${esc(p.address)}<br>${esc(p.city)}, ${esc(p.state)}<br>` +
-                       `$${p.price_per_gallon.toFixed(3)}/gal · ${p.gallons.toFixed(2)} gal · <b>$${p.cost.toFixed(2)}</b><br>mile ${p.mile_marker}`);
+                       `$${p.price_per_gallon.toFixed(3)}/gal · ${p.gallons.toFixed(2)} gal · <b>$${p.cost.toFixed(2)}</b><br>mile ${p.mile_marker} · arrive with ${p.arrive_fuel_miles} mi of fuel` +
+                       (p.detour_miles ? `<br>about ${p.detour_miles} mi off the route and back` : ""));
         }
         // Start and finish: lettered pins with an always-visible name, drawn above the stops.
         // The label goes above the more northern end and below the other, away from the route.

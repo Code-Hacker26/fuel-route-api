@@ -1,4 +1,5 @@
-"""Compare the fuel planner with an exact MILP solver on real routes.
+"""Compare the fuel planner with an exact MILP solver on real routes,
+with the detour to each pump counted and with and without a fuel reserve.
 
     python scripts/check_real_routes.py
 
@@ -15,6 +16,8 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 import django  # noqa: E402
 
 django.setup()
+
+from django.conf import settings  # noqa: E402
 
 from routing.services import geocoder  # noqa: E402
 from routing.services.corridor import densify, stations_along_route  # noqa: E402
@@ -36,9 +39,13 @@ def stations_on(start, finish):
     idx = get_station_index()
     match = stations_along_route(densify(route.coords, total_miles=route.distance_miles),
                                  idx.lat, idx.lng, idx.xyz, 10.0)
-    stations = [StationOnRoute(int(i), float(mile), float(idx.price[i]))
-                for i, mile in zip(match.station_idx, match.mile_marker)]
-    return stations, route.distance_miles
+    total = round(route.distance_miles, 1)
+    factor = settings.FUEL_ROUTE["DETOUR_FACTOR"]
+    # Same numbers the API plans with: 0.1-mile grid, detour = straight-line offset x factor.
+    stations = [StationOnRoute(int(i), min(round(float(mile), 1), total), float(idx.price[i]),
+                               detour=round(float(off) * factor, 1))
+                for i, off, mile in zip(match.station_idx, match.offset_miles, match.mile_marker)]
+    return stations, total
 
 
 def main():
@@ -46,16 +53,18 @@ def main():
     for start, finish in ROUTES:
         stations, total = stations_on(start, finish)
         print(f"{start} -> {finish}: {total:.0f} mi, {len(stations)} stations near the route")
-        for start_fuel in (500.0, 250.0):
+        for start_fuel, reserve in ((500.0, 25.0), (250.0, 25.0), (500.0, 0.0)):
             for stop_cost in (0.0, 10.0):
-                plan = plan_fuel_stops(stations, total, start_fuel_miles=start_fuel, stop_cost=stop_cost)
+                plan = plan_fuel_stops(stations, total, start_fuel_miles=start_fuel, stop_cost=stop_cost,
+                                       reserve_miles=reserve)
                 ours = plan.total_cost + stop_cost * len(plan.stops)
-                best = exact_optimum(stations, total, start_fuel, stop_cost)
+                best = exact_optimum(stations, total, start_fuel, stop_cost, reserve=reserve)
                 ok = abs(ours - best) < 1e-4
                 mismatches += not ok
-                print(f"   start fuel {start_fuel:.0f} mi, stop cost ${stop_cost:.0f}: {len(plan.stops):>2} stops, "
-                      f"fuel ${plan.total_cost:.2f} | planner {ours:.4f} vs exact {best:.4f} "
-                      f"{'OK' if ok else 'MISMATCH'}")
+                print(f"   start {start_fuel:.0f} mi, reserve {reserve:.0f} mi, stop cost ${stop_cost:.0f}: "
+                      f"{len(plan.stops):>2} stops, fuel ${plan.total_cost:.2f}, "
+                      f"{plan.detour_miles:.1f} mi of detours, lowest fuel {plan.lowest_fuel_miles:.1f} mi | "
+                      f"planner {ours:.4f} vs exact {best:.4f} {'OK' if ok else 'MISMATCH'}")
         time.sleep(1)  # be polite to the public routing server
     print("All plans match the exact optimum." if not mismatches else f"{mismatches} mismatches!")
     return 1 if mismatches else 0

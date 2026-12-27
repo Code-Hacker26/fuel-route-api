@@ -69,14 +69,15 @@ def main():
 
     def near_route():
         match = stations_along_route(line, idx.lat, idx.lng, idx.xyz, corridor)
-        return [StationOnRoute(ref=(int(i), float(off)), mile=min(round(float(mile), 1), total), price=float(idx.price[i]))
+        return [StationOnRoute(ref=(int(i), float(off)), mile=min(round(float(mile), 1), total), price=float(idx.price[i]),
+                               detour=round(float(off) * cfg["DETOUR_FACTOR"], 1))
                 for i, off, mile in zip(match.station_idx, match.offset_miles, match.mile_marker)]
 
     ms, stations = timed(near_route)
     rows.append((f"stations near the route ({len(stations)} of {len(idx):,})", ms))
-    ms, plan = timed(lambda: plan_fuel_stops(stations, total, tank, mpg, tank, stop_cost))
+    ms, plan = timed(lambda: plan_fuel_stops(stations, total, tank, mpg, tank, stop_cost, cfg["RESERVE_MILES"]))
     rows.append((f"fuel plan ({len(plan.stops)} stops)", ms))
-    ms, cheapest = timed(lambda: plan_fuel_stops(stations, total, tank, mpg, tank, 0.0))
+    ms, cheapest = timed(lambda: plan_fuel_stops(stations, total, tank, mpg, tank, 0.0, cfg["RESERVE_MILES"]))
     rows.append((f"cheapest possible plan ({len(cheapest.stops)} stops)", ms))
     ms, answer = timed(lambda: planner._build_response(start, finish, route, plan, cheapest, idx,
                                                        len(stations), corridor, stop_cost, {}))

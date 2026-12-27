@@ -37,7 +37,8 @@ def _cache_key(start, finish, *params):
     return "route:" + hashlib.sha1(raw.encode()).hexdigest()
 
 
-def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=None, stop_cost_usd=None):
+def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=None, stop_cost_usd=None,
+               reserve_miles=None):
     """Return the API response dict.
 
     Raises GeocodingError, StationsNotLoaded, RoutingError (NoRouteError), NoFeasiblePlan.
@@ -49,6 +50,8 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     corridor = float(corridor_miles or cfg["CORRIDOR_MILES"])
     start_fuel = tank if start_fuel_miles is None else float(start_fuel_miles)
     stop_cost = cfg["STOP_COST_USD"] if stop_cost_usd is None else float(stop_cost_usd)
+    reserve = cfg["RESERVE_MILES"] if reserve_miles is None else float(reserve_miles)
+    detour_factor = cfg["DETOUR_FACTOR"]
 
     try:
         start = geocoder.geocode(start_query)
@@ -65,7 +68,7 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     if len(idx) == 0:
         raise StationsNotLoaded()  # before spending a routing call
 
-    key = _cache_key(start, finish, start_fuel, corridor, stop_cost)
+    key = _cache_key(start, finish, start_fuel, corridor, stop_cost, reserve, detour_factor)
     cached = cache.get(key)
     if cached:
         cached = {**cached, "summary": {**cached["summary"], "cached": True, "routing_calls": 0, "routing_ms": 0,
@@ -73,7 +76,7 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
         return cached
 
     # The route itself is cached separately, so changing a planning option
-    # (start fuel, stop cost, corridor) for the same trip needs no new API call.
+    # (start fuel, stop cost, corridor, reserve) for the same trip needs no new API call.
     route_key = _cache_key(start, finish, "route")
     route = cache.get(route_key)
     routing_calls, routing_ms = 0, 0.0
@@ -96,17 +99,18 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
         match = stations_along_route(line, idx.lat, idx.lng, idx.xyz, miles)
         return [
             StationOnRoute(ref=(int(i), float(off)), mile=min(round(float(mile), 1), total_miles),
-                           price=float(idx.price[i]))
+                           price=float(idx.price[i]), detour=round(float(off) * detour_factor, 1))
             for i, off, mile in zip(match.station_idx, match.offset_miles, match.mile_marker)
         ]
 
     candidates = stations_within(corridor)
     try:
-        plan = plan_fuel_stops(candidates, total_miles, tank, mpg, start_fuel, stop_cost)
+        plan = plan_fuel_stops(candidates, total_miles, tank, mpg, start_fuel, stop_cost, reserve)
     except NoFeasiblePlan as exc:
         # Say what would make the trip possible, and hand over the route so a map can show the gap.
-        exc.ways_out = _ways_out(exc, candidates, stations_within, total_miles, tank, mpg, start_fuel, corridor)
-        exc.hint = _hint(exc.ways_out)
+        exc.ways_out = _ways_out(exc, candidates, stations_within, total_miles, tank, mpg, start_fuel,
+                                 corridor, reserve)
+        exc.hint = _hint(exc.ways_out, reserve)
         exc.start, exc.finish = _place(start), _place(finish)
         exc.route = {"type": "FeatureCollection",
                      "features": _route_features(start, finish, route)
@@ -115,7 +119,7 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
     # The absolute cheapest plan (no cost per stop), reported next to the chosen one
     # so the price of making fewer stops is visible. A few milliseconds.
     cheapest = plan if stop_cost == 0 else plan_fuel_stops(
-        candidates, total_miles, tank, mpg, start_fuel, stop_cost=0.0)
+        candidates, total_miles, tank, mpg, start_fuel, stop_cost=0.0, reserve_miles=reserve)
     if plan.total_cost - cheapest.total_cost < 0.005:   # same money: the chosen plan is the cheapest
         cheapest = plan
 
@@ -127,6 +131,8 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
         options["stop_cost_usd"] = _num(stop_cost)
     if corridor != cfg["CORRIDOR_MILES"]:
         options["corridor_miles"] = _num(corridor)
+    if reserve != cfg["RESERVE_MILES"]:
+        options["reserve_miles"] = _num(reserve)
 
     result = _build_response(start, finish, route, plan, cheapest, idx, len(candidates), corridor,
                              stop_cost, options)
@@ -140,36 +146,45 @@ def plan_route(start_query, finish_query, start_fuel_miles=None, corridor_miles=
 WIDER_CORRIDORS = (15.0, 20.0, 30.0, 50.0)  # miles; 50 is the most the API accepts
 
 
-def _ways_out(exc, candidates, stations_within, total_miles, tank, mpg, start_fuel, corridor):
-    """Options that would make an impossible trip possible: {"start_fuel_miles": .., "corridor_miles": ..}."""
+def _ways_out(exc, candidates, stations_within, total_miles, tank, mpg, start_fuel, corridor, reserve):
+    """Options that would make an impossible trip possible:
+    {"start_fuel_miles": .., "corridor_miles": .., "reserve_miles": 0}."""
 
-    def possible(stations, fuel):
+    def possible(stations, fuel, keep=reserve):
         try:
-            plan_fuel_stops(stations, total_miles, tank, mpg, fuel)
+            plan_fuel_stops(stations, total_miles, tank, mpg, fuel, reserve_miles=keep)
             return True
         except NoFeasiblePlan:
             return False
 
     ways = {}
     if exc.from_mile == 0 and start_fuel < tank:        # stuck on the first leg: more fuel at the start?
-        needed = math.ceil(exc.to_mile * 10 - 1e-6) / 10
+        needed = math.ceil((exc.needed_miles + reserve) * 10 - 1e-6) / 10
         if needed <= tank and possible(candidates, needed):
             ways["start_fuel_miles"] = needed
     for wider in WIDER_CORRIDORS:                        # or stations a bit further from the route?
         if wider > corridor and possible(stations_within(wider), start_fuel):
             ways["corridor_miles"] = wider
             break
+    if reserve > 0 and possible(candidates, start_fuel, keep=0.0):   # or only by using the reserve?
+        ways["reserve_miles"] = 0
     return ways
 
 
-def _hint(ways):
+def _hint(ways, reserve=0.0):
     fuel, wider = ways.get("start_fuel_miles"), ways.get("corridor_miles")
-    with_fuel = f"at least {_num(fuel)} miles of fuel at the start" if fuel else ""
-    with_corridor = f"stations up to {_num(wider)} miles from the route (corridor_miles={_num(wider)})" if wider else ""
-    if fuel and wider:
-        return f"It works with {with_fuel}, or with {with_corridor}."
-    if fuel or wider:
-        return f"It works with {with_fuel or with_corridor}."
+    parts = []
+    if fuel:
+        parts.append(f"at least {_num(fuel)} miles of fuel at the start")
+    if wider:
+        parts.append(f"stations up to {_num(wider)} miles from the route (corridor_miles={_num(wider)})")
+    hint = "It works with " + ", or with ".join(parts) + "." if parts else ""
+    if "reserve_miles" in ways:
+        # Possible, but not something to count on: say so instead of offering it as a plain fix.
+        hint = (hint + " " if hint else "") + (
+            f"The truck can make it only by using its {_num(reserve)}-mile reserve (reserve_miles=0).")
+    if hint:
+        return hint
     return ("There is no station within 50 miles of that stretch either. Only US stations are loaded, "
             "so a route through Canada or very remote country can have such a gap.")
 
@@ -223,7 +238,10 @@ def _build_response(start, finish, route, plan, cheapest, idx, n_candidates, cor
             "lng": round(float(idx.lng[i]), 6),
             "mile_marker": round(stop.station.mile, 1),
             "offset_miles": round(offset, 1),
+            # Miles driven off the route for this stop, there and back (an estimate: see README).
+            "detour_miles": round(stop.detour_miles, 1),
             "price_per_gallon": round(stop.station.price, 3),
+            # Fuel in the tank at the pump, after the way in.
             "arrive_fuel_miles": round(stop.arrive_fuel_miles, 1),
             "gallons": round(stop.gallons, 2),
             "cost": round(stop.cost, 2),
@@ -248,8 +266,12 @@ def _build_response(start, finish, route, plan, cheapest, idx, n_candidates, cor
             "avg_price_per_gallon": round(plan.total_cost / plan.gallons_bought, 3) if plan.stops else None,
             "cheapest_possible_cost": round(cheapest.total_cost, 2),
             "cheapest_possible_stops": len(cheapest.stops),
+            "detour_miles": round(plan.detour_miles, 1),
+            "miles_driven": round(plan.miles_driven, 1),
             "gallons_used_trip": round(plan.gallons_used, 2),
             "fuel_left_at_finish_miles": round(plan.end_fuel_miles, 1),
+            "reserve_miles": plan.reserve_miles,
+            "lowest_fuel_miles": round(plan.lowest_fuel_miles, 1),
             "stations_in_corridor": n_candidates,
             "corridor_miles": corridor,
             "stop_cost_usd": stop_cost,

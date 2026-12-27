@@ -62,6 +62,23 @@
       }
     },
     {
+      "name": "No fuel reserve (reserve_miles 0)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base}}/api/v1/route/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Houston, TX\",\n  \"reserve_miles\": 0\n}"
+        }
+      }
+    },
+    {
       "name": "Bad input (unknown place)",
       "request": {
         "method": "POST",

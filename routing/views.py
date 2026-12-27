@@ -41,6 +41,7 @@ def _run(data):
             start_fuel_miles=v.get("start_fuel_miles"),
             corridor_miles=v.get("corridor_miles"),
             stop_cost_usd=v.get("stop_cost_usd"),
+            reserve_miles=v.get("reserve_miles"),
         )
         return result, 200
     except GeocodingError as exc:
@@ -91,7 +92,8 @@ def route_map(request):
     ]
     # One-click retries for a trip that is impossible as asked (see "try" in the API answer).
     retry_labels = {"start_fuel_miles": "Start with {} miles of fuel",
-                    "corridor_miles": "Use stations up to {} miles from the route"}
+                    "corridor_miles": "Use stations up to {} miles from the route",
+                    "reserve_miles": "Let the plan use the fuel reserve"}
     retries = [
         {"label": retry_labels[option].format(f"{value:g}"),
          "url": f"{reverse('route-map')}?{urlencode({**query, option: f'{value:g}'})}"}
@@ -136,7 +138,7 @@ _FORM_STATES = sorted(
     (code, name.title().replace(" Of ", " of "))
     for name, code in STATE_NAMES.items() if code != "HI"
 )
-_OPTIONAL_FIELDS = ("start_fuel_miles", "stop_cost_usd", "corridor_miles")
+_OPTIONAL_FIELDS = ("start_fuel_miles", "stop_cost_usd", "corridor_miles", "reserve_miles")
 
 
 def home(request):

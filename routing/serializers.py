@@ -35,6 +35,10 @@ class RouteRequestSerializer(serializers.Serializer):
         required=False, min_value=0, max_value=500,
         help_text="Planning cost per extra stop. 0 = cheapest fuel regardless of stops. Default 10.",
     )
+    reserve_miles = serializers.FloatField(
+        required=False, min_value=0, max_value=settings.FUEL_ROUTE["TANK_RANGE_MILES"] / 2,
+        help_text="Fuel the plan never uses, in miles of range. 0 = plan down to empty. Default 25.",
+    )
     corridor_miles = serializers.FloatField(
         required=False, min_value=1, max_value=50,
         help_text="How far from the route a station may be. Default from settings (10).",
